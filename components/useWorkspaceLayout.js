@@ -52,10 +52,10 @@ export function useWorkspaceLayout(portrait=false) {
 
   function accessibleValue(index) {
     if (index===3) return {min:timelineMinimum,max:timelineHeight(Infinity,size.height),now:timeline}
-    const first=Math.max(150,Math.min(220,size.width*0.16))
-    const monitor=portrait?Math.max(280,Math.min(size.width*0.35,(Math.max(size.height,650)-214)*9/16+28)):Math.max(280,size.width*0.31)
-    const inspector=230
-    const columns=widths || [first,Math.max(240,size.width-first-inspector-monitor),inspector,monitor]
+    const first=Math.max(164,Math.min(300,size.width*0.17))
+    const copilot=Math.max(242,Math.min(380,size.width*0.24))
+    const inspector=Math.max(215,Math.min(300,size.width*0.19))
+    const columns=widths || [first,Math.max(280,size.width-first-copilot-inspector),copilot,inspector]
     return {min:paneMinimums[index],max:Math.round(columns[index]+columns[index+1]-paneMinimums[index+1]),
       now:Math.round(columns[index])}
   }

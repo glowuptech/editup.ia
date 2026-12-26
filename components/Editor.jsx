@@ -1,7 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
 import {usePreview} from './usePreview';
-import {Settings,Save,Film,Sparkles,Files,FolderOpen,Upload,Plus,Download,Undo2,Play,Pause,SkipBack,SkipForward,
+import {PanelLeft,PanelRight,Settings,Save,Film,Sparkles,Files,FolderOpen,Upload,Plus,Download,Undo2,Redo2,Play,Pause,SkipBack,SkipForward,
   ChevronLeft,ChevronRight,Captions,Maximize,Music2,Cloud,ImagePlus,Scissors,Trash2,MousePointer2,
   RotateCcw,ArrowUp,Search,Eye,EyeOff,Lock,LockOpen,Bot,MessageSquare,Copy,Clapperboard,CodeXml} from 'lucide-react'
 import Projects from './Projects';
@@ -9,6 +9,8 @@ import Copilot from './Copilot';
 import SubtitleImport from './SubtitleImport';
 import ReferenceVideo from './ReferenceVideo';
 import MotionImporter from './MotionImporter';
+import MotionWorkspace from './MotionWorkspace';
+import MotionOverlay from './MotionOverlay';
 import TimelineMedia from './TimelineMedia';
 import MontageWorkspace from './MontageWorkspace';
 import {reviewPosition} from '../lib/montage-analysis.mjs';
@@ -22,6 +24,7 @@ import {addSubtitles,exportSubtitles,maxSubtitleBytes,parseSrt} from '../lib/sub
 import {useEffect,useRef,useState} from 'react';
 import {FPS,frames,sec,uid,format,duration,end,createProject,applyOperation,activeClip,activeClips,trackOf,getProps,nextPosition,getRenderCode} from '../lib/timeline.mjs';
 import {templates,captions,readTemplatePack} from '../lib/templates.mjs';
+import {readMotionPlan} from '../lib/motion-plan.mjs';
 import {parseCommand} from '../lib/assistant.mjs';
 
 const SettingsDialog = dynamic(()=>import('./SettingsDialog'), {ssr:false})
@@ -32,11 +35,12 @@ const sizes={'9:16':'1080 × 1920','16:9':'1920 × 1080','1:1':'1080 × 1080'};
 function fileMetadata(file,url,kind){if(kind==='image')return Promise.resolve(5);return new Promise((resolve,reject)=>{const m=document.createElement(kind==='audio'?'audio':'video');let timer=setTimeout(()=>{m.removeAttribute('src');reject(Error('Tempo limite ao ler '+file.name))},12000);m.preload='metadata';m.onloadedmetadata=()=>{clearTimeout(timer);const d=m.duration;m.removeAttribute('src');Number.isFinite(d)&&d>0?resolve(d):reject(Error('Duração inválida em '+file.name))};m.onerror=()=>{clearTimeout(timer);reject(Error('Formato não reproduzível: '+file.name))};m.src=url})}
 const download=(data,name)=>{const url=URL.createObjectURL(data);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
 export default function Editor(){
+ const [panels,setPanels]=useState({library:true,copilot:true,inspector:true})
  const [studioTab,setStudioTab]=useState('adjustments')
  const [project,setProject]=useState(()=>createProject()),[assets,setAssets]=useState([]),[tab,setTab]=useState('media'),[q,setQ]=useState(''),[selected,setSelected]=useState(null),[at,setAt]=useState(0),[playing,setPlaying]=useState(false),[zoom,setZoom]=useState(100),[toast,setToast]=useState(''),[chat,setChat]=useState(''),[messages,setMessages]=useState([]),[modal,setModal]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[cc,setCc]=useState(true),[installed,setInstalled]=useState([]);
  const portrait=project.aspect==='9:16'
  const layout=useWorkspaceLayout(portrait)
- const history=useRef([]),original=useRef([]),fileInput=useRef(null),packInput=useRef(null),stage=useRef(null),last=useRef(null),msgbox=useRef(null);
+ const history=useRef([]),future=useRef([]),original=useRef([]),fileInput=useRef(null),packInput=useRef(null),stage=useRef(null),last=useRef(null),msgbox=useRef(null);
  const [targets,setTargets]=useState({})
  const empty=project.clips.length===0,total=duration(project)
  const clip=project.clips.find(c=>c.id===selected),prop=getProps(clip),clipTrack=trackOf(project,clip?.track)
@@ -52,8 +56,18 @@ export default function Editor(){
  useEffect(()=>()=>original.current.forEach(URL.revokeObjectURL),[]);
  const projectRef=useRef(project)
  projectRef.current=project
- function commit(op){try{const current=projectRef.current;const next=applyOperation(current,op);history.current.push(current);projectRef.current=next;setProject(next);return next}catch(e){inform(e.message);return false}}
- function undo(){if(!history.current.length)return inform('Nenhuma alteração para desfazer.');setPlaying(false);const p=history.current.pop();setProject(p);setAt(x=>Math.min(x,duration(p)-1));inform('Alteração desfeita.')}
+ function commit(op){try{const current=projectRef.current;const next=applyOperation(current,op);future.current=[];history.current.push(current);projectRef.current=next;setProject(next);return next}catch(e){inform(e.message);return false}}
+ function restoreEdit(from,to){
+   const next=from.current.pop()
+   if(!next)return
+   to.current.push(projectRef.current)
+   projectRef.current=next
+   setPlaying(false)
+   setProject(next)
+   setAt(frame=>Math.min(frame,duration(next)-1))
+ }
+ const undo=()=>restoreEdit(history,future)
+ const redo=()=>restoreEdit(future,history)
  const [subtitleDraft,setSubtitleDraft]=useState(null)
  const subtitleInput=useRef(null)
  async function reviewSubtitles(file) {
@@ -70,7 +84,7 @@ export default function Editor(){
  }
  function insertSubtitles() {
    if (!subtitleDraft?.next || subtitleDraft.project!==project) return
-   history.current.push(project)
+   future.current=[];history.current.push(project)
    setProject(subtitleDraft.next)
    setSubtitleDraft(null)
    setCc(true)
@@ -83,6 +97,8 @@ export default function Editor(){
  }
  const [referenceOpen,setReferenceOpen]=useState(false)
  const [motionImport,setMotionImport]=useState(null)
+ const [motionGenerator,setMotionGenerator]=useState(null)
+ const [previewMotion,setPreviewMotion]=useState(null)
  const [workflow,setWorkflow]=useState(null)
  const reviewWindow=useRef(null)
  function playReview(start,end,cuts=[]) {
@@ -100,12 +116,12 @@ export default function Editor(){
 
  function openWorkflow(id,language) {
    setPlaying(false)
-   if(id==='montage')setStudioTab('adjustments')
+   if(id==='montage'){setStudioTab('adjustments');setMotionGenerator(null);setPreviewMotion(null);setPanels(previous=>({...previous,copilot:true}))}
    setWorkflow({id,language,selection:clipTrack && ['video','audio'].includes(clipTrack.type)?clip:null})
  }
  function applyWorkflow(base,next,mapFrame) {
    if (projectRef.current!==base) return false
-   history.current.push(base)
+   future.current=[];history.current.push(base)
    projectRef.current=next
    setProject(next)
    setAt(frame=>mapFrame(frame))
@@ -151,6 +167,7 @@ export default function Editor(){
    original.current.forEach(URL.revokeObjectURL)
    original.current=restored.map(asset=>asset.url)
    history.current=[]
+   future.current=[]
    setAssets(restored)
    setSaved(fromSaved?{project:data.project,assets:restored,installed:data.installed,label:'Versão aberta'}:null)
    setPlaying(false)
@@ -166,6 +183,8 @@ export default function Editor(){
    setGptMode(false)
    setStudioTab('adjustments')
    setSubtitleDraft(null)
+   setMotionGenerator(null)
+   setPreviewMotion(null)
    closeWorkflow()
    showProjects(false)
  }
@@ -209,7 +228,7 @@ export default function Editor(){
      if(current.id!==projectId)return
      const next=applyOperation(current,{type:'insertMedia',asset,track})
      const inserted=next.clips[current.clips.length]
-     history.current.push(current)
+     future.current=[];history.current.push(current)
      projectRef.current=next
      setProject(next)
      setSelected(inserted.id)
@@ -245,6 +264,49 @@ export default function Editor(){
    inform('Template adicionado.')
    return true
  }
+ function registerMotionReference(value,preview){
+   let asset=assets.find(item=>item.id===value.previewAssetId)
+   if(preview){
+     const id=uid(),url=URL.createObjectURL(preview.file)
+     asset={id,name:value.name+' · vídeo de referência',kind:'video',duration:preview.duration,
+       url,file:preview.file,hasAudio:undefined}
+     original.current.push(url)
+     setAssets(old=>[...old,asset])
+     value={...value,previewAssetId:id}
+   }
+   setInstalled(old=>old.some(item=>item.id===value.id)?old.map(item=>item.id===value.id?value:item):[...old,value])
+   return {value,asset}
+ }
+ function openMotionGenerator(value,preview){
+   const target=clipTrack?.type==='video'?clip:visuals[0]||project.clips.find(item=>trackOf(project,item.track)?.type==='video')
+   if(!target)throw Error('Adicione um vídeo à timeline para gerar o motion.')
+   const reference=registerMotionReference(value,preview)
+   setPlaying(false)
+   setPreviewMotion(null)
+   closeWorkflow()
+   setPanels(previous=>({...previous,copilot:true}))
+   setMotionGenerator({reference:reference.value,target})
+ }
+ function applyMotionPlan(plan,target,reference){
+   const current=projectRef.current
+   if(!current.clips.some(item=>item.id===target.id))throw Error('O vídeo de origem mudou. Gere outra proposta.')
+   const checked=readMotionPlan(plan,target.length)
+   let next=current
+   for(const old of current.clips.filter(item=>item.templateId===reference.id&&!item.motion&&
+       trackOf(current,item.track)?.type==='motion'&&item.start<end(target)&&end(item)>target.start)){
+     next=applyOperation(next,{type:'delete',id:old.id})
+   }
+   let lane=next.tracks.find(item=>item.type==='motion'&&!item.lock&&
+     !next.clips.some(existing=>existing.track===item.id&&existing.start<end(target)&&end(existing)>target.start))
+   if(!lane){next=applyOperation(next,{type:'addTrack',trackType:'motion'});lane=next.tracks.find(item=>item.type==='motion'&&
+     !current.tracks.some(old=>old.id===item.id))}
+   const generated={id:uid(),track:lane.id,start:target.start,sourceIn:0,length:target.length,
+     name:'Motion · '+reference.name,assetId:null,templateId:reference.id,motion:checked}
+   next=applyOperation(next,{type:'add',clip:generated})
+   future.current=[];history.current.push(current);projectRef.current=next;setProject(next);setSelected(generated.id)
+   setAt(target.start+checked.scenes[0].start+5);setPreviewMotion(null);setMotionGenerator(null)
+   inform(checked.scenes.length+' cenas animadas adicionadas. Use Desfazer para voltar.')
+ }
  function createTrack(type) {
    const old=new Set(project.tracks.map(track=>track.id))
    const next=commit({type:'addTrack',trackType:type})
@@ -255,21 +317,29 @@ export default function Editor(){
  function exportJson(){const data={schemaVersion:1,project,assets:assets.map(({id,name,kind,duration,source})=>({id,name,kind,duration,source}))};download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'editup-projeto.json')}
  async function exportMP4(){setBusy(true);setError('');try{const body=new FormData();body.append('project',JSON.stringify(project));for(const asset of assets.filter(a=>project.clips.some(c=>c.assetId===a.id)))body.append(asset.id,asset.file);const response=await fetch('/api/export',{method:'POST',body});if(response.status===413)throw Error('O MP4 ultrapassa o limite do servidor local. Salve o projeto e os originais em Projetos → Nuvem.');if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'Falha na exportação.');download(await response.blob(),'editup-edicao.mp4');setModal(false);inform('MP4 exportado.')}catch(e){setError(e.message)}finally{setBusy(false)}}
  const mediaList=tab==='dropbox'?[]:tab==='media'?assets.filter(x=>x.kind!=='audio'):tab==='audio'?assets.filter(x=>x.kind==='audio'):tab==='motion'?[...templates,...installed.filter(t=>t.kind==='motion')]:[...captions,...installed.filter(t=>t.kind==='caption')];const filtered=mediaList.filter(x=>x.name.toLowerCase().includes(q.toLowerCase()));
- const motionContext=[project.name,project.aspect,...project.clips.filter(c=>trackOf(project,c.track)?.type==='caption').map(c=>getProps(c).text||c.name),...project.clips.filter(c=>trackOf(project,c.track)?.type==='video').map(c=>c.name)].filter(Boolean).join(' | ').slice(0,3000)
  const selectedPack=installed.find(t=>t.id===clip?.templateId&&t.sourceCode)
  const transform=(p)=>({transform:'translateX('+p.posX+'%) scale('+p.scale/100+')',opacity:p.opacity/100,filter:'blur('+p.blur+'px)'});
  const mediaFit=props=>props.fit==='auto' ? project.mediaFit || 'contain' : props.fit
  const mediaStyle=props=>({...transform(props),objectFit:mediaFit(props),objectPosition:props.cropX+'% '+props.cropY+'%'})
  const demoText=at<frames(14)?'O futuro da edição é seu.':at<frames(28)?'Crie mais. Edite melhor.':'Transforme ideias em histórias.';
- return <div className={'app'+(portrait?' app-portrait':'')} ref={layout.app} style={layout.style}>
+ return <div className={'app editup-shell'+(portrait?' app-portrait':'')+Object.keys(panels).filter(key=>!panels[key]).map(key=>' hide-'+key).join('')} ref={layout.app} style={layout.style}>
  <header className="header">
-   <div className="brand"><span className="mark"><Film size={19} aria-hidden="true"/></span><span>EditUp<span className="brand-dot">.IA</span></span></div>
+   <div className="brand"><span className="mark"><Play size={17} fill="currentColor" aria-hidden="true"/></span><span>EditUp<span className="brand-dot">.IA</span></span></div>
    <div className="sep"/>
-   <div className="project"><strong>{project.name}</strong><small>{project.aspect} <span aria-hidden="true">·</span> <span className={'save-state'+(isSaved?' saved':'')}>{saveLabel}</span></small></div>
+   <div className="project"><input aria-label="Nome do projeto" maxLength={60} value={project.name} onChange={event=>{const next={...projectRef.current,name:event.target.value};projectRef.current=next;setProject(next)}}/><small>{project.aspect} <span aria-hidden="true">·</span> <span className={'save-state'+(isSaved?' saved':'')}>{saveLabel}</span></small></div>
    <div className="header-actions" role="group" aria-label="Ações do projeto">
      <div className="action-cluster">
        <button className="btn" disabled={!!importing} onClick={()=>openProjects(false)}><FolderOpen size={15} aria-hidden="true"/>Projetos</button>
        <button className="btn compact-action" title="Novo projeto" aria-label="Novo" disabled={!!importing} onClick={reset}><Plus size={17} aria-hidden="true"/></button>
+     </div>
+     <div className="action-cluster">
+       <button className="btn compact-action" aria-label="Desfazer" title="Desfazer" disabled={!history.current.length} onClick={undo}><Undo2 size={15}/></button>
+       <button className="btn compact-action" aria-label="Refazer" title="Refazer" disabled={!future.current.length} onClick={redo}><Redo2 size={15}/></button>
+     </div>
+     <div className="action-cluster panel-switches">
+       {[['library','Biblioteca',PanelLeft],['copilot','Copiloto',Sparkles],['inspector','Ajustes',PanelRight]].map(([key,label,Icon])=>
+         <button key={key} className="btn compact-action" aria-label={'Alternar '+label} title={label} aria-pressed={panels[key]}
+           onClick={()=>setPanels(previous=>({...previous,[key]:!previous[key]}))}><Icon size={15}/></button>)}
      </div>
      <div className="action-cluster action-cluster-save">
        <button className="btn primary save-project" disabled={!!importing} onClick={()=>openProjects(false,true)}><Save size={16} aria-hidden="true"/>Salvar projeto</button>
@@ -292,9 +362,10 @@ export default function Editor(){
      inform(label+'.')
    }}/>}
  {referenceOpen&&<ReferenceVideo onClose={()=>setReferenceOpen(false)}/>}
- {motionImport!==null&&<MotionImporter template={motionImport||undefined} context={motionContext} onClose={()=>setMotionImport(null)}
-   onInstall={value=>{if([...templates,...captions,...installed].some(t=>t.id===value.id))throw Error('Já existe um template com este identificador.');setInstalled(old=>[...old,value]);setTab('motion');inform('Código, prompt e prévia salvos no projeto. Salve uma versão para conservar o pacote.')}}
-   onInsert={(value,motionText)=>{if(!addTemplate(value,motionText))throw Error('Não foi possível inserir o motion na timeline.')}}/>}
+ {motionImport!==null&&<MotionImporter template={motionImport||undefined}
+   previewAsset={assets.find(item=>item.id===motionImport?.previewAssetId)} onClose={()=>setMotionImport(null)}
+   onInstall={(value,preview)=>{if([...templates,...captions,...installed].some(t=>t.id===value.id))throw Error('Já existe um template com este identificador.');registerMotionReference(value,preview);setTab('motion');inform('Referência salva. Clique no card para gerar motion a partir do vídeo atual.')}}
+   onGenerate={openMotionGenerator}/>}
  {workflow&&workflow.id!=='montage'&&<EditingWorkflow initial={workflow} {...{project,assets}} onClose={closeWorkflow} onApply={applyWorkflow}/>}
  {settingsOpen&&<SettingsDialog onClose={()=>setSettingsOpen(false)} onWarning={setWarning}
    openCloud={()=>{setSettingsOpen(false);openProjects(true)}}/>}
@@ -303,7 +374,7 @@ export default function Editor(){
    error={subtitleDraft.project!==project?'A sequência mudou. Abra o arquivo novamente.':subtitleDraft.error}
    onApply={insertSubtitles} onClose={()=>setSubtitleDraft(null)}/>}
  <section className="library"><div className="pane-head"><strong><Files size={15} aria-hidden="true"/>Biblioteca</strong><button className="panel-action" onClick={()=>fileInput.current.click()}><Upload size={14} aria-hidden="true"/>Importar</button><input ref={fileInput} hidden type="file" multiple accept="video/*,audio/*,image/*" onChange={e=>{setImporting(n=>n+1);importFiles([...e.target.files]).finally(()=>setImporting(n=>n-1));e.target.value=''}}/></div><div className="tabs">{libraryTabs.map(([id,label,Icon])=><button key={id} className={tab===id?'active':''}
-   aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={15} aria-hidden="true"/><span>{label}</span></button>)}</div>
+   title={label} aria-label={label} aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={15} aria-hidden="true"/><span>{label}</span></button>)}</div>
  <div className="studio-search"><Search size={15} aria-hidden="true"/><input className="search" aria-label="Buscar na biblioteca" placeholder="Buscar na biblioteca" value={q} onChange={e=>setQ(e.target.value)}/></div>{tab==='dropbox'?<Dropbox openSettings={()=>{setPlaying(false);setSettingsOpen(true)}} onImport={importDropbox} openCloud={()=>openProjects(true)} query={q}/>:<div className="library-list"><div className="section-label"><span>{tab==='motion'?'Templates locais':'Do projeto'}</span><span>{filtered.length} itens</span></div>{tab==='text'&&<div className="subtitle-tools">
    <button className="btn" onClick={()=>subtitleInput.current.click()}>Importar SRT</button>
    <input hidden ref={subtitleInput} type="file" accept=".srt" onChange={event=>{
@@ -321,7 +392,11 @@ export default function Editor(){
  <section className="studio-panel assistant">
    {workflow?.id==='montage'&&<MontageWorkspace {...{project,assets}} selection={workflow.selection} frame={at}
      onClose={closeWorkflow} onApply={applyWorkflow} onPreview={playReview}/>}
-   <div className="studio-chat-content" hidden={workflow?.id==='montage'}>
+   {motionGenerator&&<MotionWorkspace {...{project,assets}} target={motionGenerator.target}
+     reference={motionGenerator.reference} onClose={()=>{setMotionGenerator(null);setPreviewMotion(null)}}
+     onPreview={plan=>setPreviewMotion(plan?{plan,targetId:motionGenerator.target.id}:null)}
+     onSeek={frame=>{setPlaying(false);setAt(frame)}} onApply={applyMotionPlan}/>}
+   <div className="studio-chat-content" hidden={workflow?.id==='montage'||!!motionGenerator}>
    <div className="assistant-tabs">
 <button className={gptMode?'':'active'} aria-pressed={!gptMode} onClick={()=>setGptMode(false)}><MessageSquare size={14} aria-hidden="true"/>Chat local</button><button className={gptMode?'active':''} aria-pressed={gptMode} onClick={()=>{setPlaying(false);setGptMode(true)}}><Bot size={15} aria-hidden="true"/>GPT · OpenAI</button><button className="clear-chat" aria-label="Limpar chat" title="Limpar chat" onClick={()=>{setMessages([]);setGptMode(false)}}><RotateCcw size={14} aria-hidden="true"/></button></div>{gptMode?<Copilot {...{project,clip,at,commit,openWorkflow}} asset={assets.find(item=>item.id===clip?.assetId)} openSettings={()=>{setPlaying(false);setSettingsOpen(true)}}/>:<><div ref={msgbox} className="messages">{clip&&<div className="context"><Film size={13} aria-hidden="true"/> {project.aspect} · {clip.name}</div>}{!messages.length&&<div className="studio-chat-start">
    <span className="studio-glyph"><Sparkles size={25} aria-hidden="true"/></span>
@@ -365,8 +440,12 @@ export default function Editor(){
  </div>}
  {[...motions].reverse().map(layer=>{
    const props=getProps(layer)
+   if(layer.motion)return <MotionOverlay key={layer.id} plan={layer.motion} frame={layer.sourceIn+at-layer.start}/>
+   if(installed.some(item=>item.id===layer.templateId&&item.sourceCode))return null
    return <div key={layer.id} className="motion-layer" style={transform(props)}><div className="hero" style={{color:props.color,background:'#ffffffaa',padding:'5%',borderRadius:8}}>{props.text||layer.name}</div></div>
  })}
+ {previewMotion&&project.clips.some(item=>item.id===previewMotion.targetId&&item.start<=at&&at<end(item))&&
+   <MotionOverlay plan={previewMotion.plan} frame={at-project.clips.find(item=>item.id===previewMotion.targetId).start}/>}
  {cc&&caption&&<div className="caption-overlay" style={{display:'block'}}>{getProps(caption).text||caption.name}</div>}{sounds.map(layer=>{
    const asset=assets.find(item=>item.id===layer.assetId)
    return asset&&<TimelineMedia key={layer.id} clip={layer} src={asset.url} frame={at} playing={playing} audioOnly/>
@@ -384,14 +463,14 @@ export default function Editor(){
  <button className="icon-btn" aria-label="Tela cheia" onClick={()=>stage.current?.requestFullscreen?.().catch(()=>inform('Tela cheia indisponível.'))}><Maximize size={15} aria-hidden="true"/></button>
 </div></section>
  </main>
- {['Biblioteca e copiloto','Copiloto e ajustes','Ajustes e monitor','Altura da timeline'].map((label,index)=>
+ {['Biblioteca e monitor','Monitor e copiloto','Copiloto e ajustes','Altura da timeline'].map((label,index)=>
    <WorkspaceDivider key={label} {...{index,label,layout}}/>)}
  <section className="timeline"><div className="timeline-toolbar"><strong><Clapperboard size={15} aria-hidden="true"/>Timeline</strong><button className="tool active" onClick={()=>inform('Clique em um clipe para selecionar.')}><MousePointer2 size={14} aria-hidden="true"/>Seleção</button><button className="tool" disabled={!clip} onClick={()=>commit({type:'split',id:selected,at})}><Scissors size={14} aria-hidden="true"/>Dividir</button><button className="tool" disabled={!clip} onClick={()=>commit({type:'delete',id:selected})}><Trash2 size={14} aria-hidden="true"/>Excluir</button><span className="vsep"/><button className="tool" aria-label="Desfazer timeline" title="Desfazer" onClick={undo}><Undo2 size={15} aria-hidden="true"/></button>
  <select className="track-add" aria-label="Adicionar faixa" value="" onChange={e=>{if(e.target.value)createTrack(e.target.value)}}>
    <option value="">＋ Faixa</option><option value="video">Vídeo</option><option value="audio">Áudio</option><option value="motion">Motion / efeitos</option>
  </select><span className="timeline-zoom-label">Zoom</span><input className="slider" type="range" min="100" max="300" value={zoom} aria-label="Zoom timeline" onChange={e=>setZoom(Number(e.target.value))}/></div><div className="timeline-main"><div className="tracklabels"><div className="rulerlabel mono">SEQUÊNCIA</div>{project.tracks.map(t=><div className="tracklabel" key={t.id}><span className="dot" style={{background:t.color}}/><button className={'track-target '+(insertionTrack(t.type)?.id===t.id?'active':'')}
  title={'Inserir em '+t.name} aria-label={'Inserir em '+t.name} aria-pressed={insertionTrack(t.type)?.id===t.id}
- onClick={()=>setTargets(old=>({...old,[t.type]:t.id}))}>{t.name}</button><button className="mute" aria-label={'Ocultar '+t.name} onClick={()=>commit({type:'track',id:t.id,key:'mute'})}>{t.mute?<EyeOff size={13} aria-hidden="true"/>:<Eye size={13} aria-hidden="true"/>}</button><button className="lock" aria-label={'Bloquear '+t.name} onClick={()=>commit({type:'track',id:t.id,key:'lock'})}>{t.lock?<Lock size={13} aria-hidden="true"/>:<LockOpen size={13} aria-hidden="true"/>}</button></div>)}</div><div className="timeline-scroll"><div className="timegrid" style={{width:zoom+'%'}}><div className="ruler mono" onClick={e=>{let r=e.currentTarget.getBoundingClientRect();seek((e.clientX-r.left)/r.width*total)}}>{Array.from({length:empty?1:10},(_,i)=><span key={i}>{format(Math.round(total*i/9)).slice(3)}</span>)}</div>{project.tracks.map(t=><div key={t.id} className="track" style={{opacity:t.mute?.35:1}} onClick={e=>{let r=e.currentTarget.getBoundingClientRect();seek((e.clientX-r.left)/r.width*total)}}>{project.clips.filter(c=>c.track===t.id).map(c=><button key={c.id} className={'clip '+t.type+(selected===c.id?' selected':clip?.linkId&&clip.linkId===c.linkId?' linked':'')} style={{left:100*c.start/total+'%',width:'calc('+100*c.length/total+'% - 3px)'}} onClick={e=>{e.stopPropagation();setSelected(c.id);seek(c.start)}} onDoubleClick={()=>setStudioTab('adjustments')}>{t.type==='video'&&<span className="filmstrip"/>}<span className="clabel">{c.name}</span>{t.type==='video'&&<small>{sec(c.length).toFixed(1)}s</small>}</button>)}</div>)}<div className="playhead" style={{left:100*at/total+'%'}}/></div></div></div></section>
+ onClick={()=>setTargets(old=>({...old,[t.type]:t.id}))}>{t.name}</button><button className="mute" aria-label={'Ocultar '+t.name} onClick={()=>commit({type:'track',id:t.id,key:'mute'})}>{t.mute?<EyeOff size={13} aria-hidden="true"/>:<Eye size={13} aria-hidden="true"/>}</button><button className="lock" aria-label={'Bloquear '+t.name} onClick={()=>commit({type:'track',id:t.id,key:'lock'})}>{t.lock?<Lock size={13} aria-hidden="true"/>:<LockOpen size={13} aria-hidden="true"/>}</button></div>)}</div><div className="timeline-scroll"><div className="timegrid" style={{width:zoom+'%'}}><div className="ruler mono" onClick={e=>{let r=e.currentTarget.getBoundingClientRect();seek((e.clientX-r.left)/r.width*total)}}>{Array.from({length:empty?1:10},(_,i)=><span key={i}>{format(Math.round(total*i/9)).slice(3)}</span>)}</div>{project.tracks.map(t=><div key={t.id} className="track" style={{opacity:t.mute?.35:1}} onClick={e=>{let r=e.currentTarget.getBoundingClientRect();seek((e.clientX-r.left)/r.width*total)}}>{project.clips.filter(c=>c.track===t.id).map(c=><button key={c.id} className={'clip '+t.type+(selected===c.id?' selected':clip?.linkId&&clip.linkId===c.linkId?' linked':'')} style={{left:100*c.start/total+'%',width:'calc('+100*c.length/total+'% - 3px)'}} onClick={e=>{e.stopPropagation();setSelected(c.id);seek(c.start)}} onDoubleClick={()=>{setStudioTab('adjustments');setPanels(previous=>({...previous,inspector:true}))}}>{t.type==='video'&&<span className="filmstrip"/>}<span className="clabel">{c.name}</span>{t.type==='video'&&<small>{sec(c.length).toFixed(1)}s</small>}</button>)}</div>)}<div className="playhead" style={{left:100*at/total+'%'}}/></div></div></div></section>
  <footer className="status"><span><span className="online">●</span> Edição não destrutiva</span><span>{FPS} fps · {project.aspect} · {format(empty?0:total)}</span><span>EditUp.IA / v0.2</span></footer>
  {toast&&<div className="toast" style={{display:'block'}} role="status">{toast}</div>}
  {modal&&<div className="modal open"><div className="dialog"><button className="close icon-btn" disabled={busy} onClick={()=>setModal(false)}>×</button><h2>Exportar sequência</h2><p>JSON preserva os dados do projeto (sem arquivos originais). MP4 local exporta cortes de uma faixa de vídeo com áudio vinculado, sem mixagem independente, sobreposições ou lacunas. O envio de originais ao Blob não aumenta o limite deste exportador local.</p>{error&&<p className="error" role="alert">{error}</p>}<button className="btn" disabled={busy} onClick={exportJson}>Baixar projeto JSON</button><button className="btn primary" disabled={busy} onClick={exportMP4}>{busy?'Exportando…':'Exportar MP4 (cortes)'}</button></div></div>}

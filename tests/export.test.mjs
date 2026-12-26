@@ -15,3 +15,23 @@ test('bundled FFmpeg and FFprobe support the required codecs',async()=>{
   assert.match(tools.ffmpeg,/ffmpeg version/)
 })
 test('real FFmpeg render of two source intervals',{timeout:120000},async()=>{const dir=await mkdtemp(path.join(tmpdir(),'ff-test-'));try{const src=path.join(dir,'test.mp4');execFileSync(ffmpegPath,['-v','error','-f','lavfi','-i','color=c=green:s=96x64:r=30','-t','2','-c:v','libx264','-pix_fmt','yuv420p',src]);let p=createProject(false);p.aspect='16:9';for(let i=0;i<2;i++)p=applyOperation(p,{type:'add',clip:{id:'c'+i,track:'video',assetId:'src',start:i*30,sourceIn:i*15,length:30,name:'take'}});const blob=new Blob([await readFile(src)]);const out=await renderCuts(p,new Map([['src',blob]]));assert.equal(out.subarray(4,8).toString(),'ftyp');assert.ok(out.length>1000)}finally{await rm(dir,{recursive:true,force:true})}});
+
+test('generated motion is composed into the MP4',async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'motion-render-'))
+  try{
+    const source=path.join(dir,'source.mp4')
+    execFileSync(ffmpegPath,['-v','error','-f','lavfi','-i','color=black:s=160x90:r=30','-t','1','-c:v','libx264',source])
+    const project=createProject()
+    project.clips=[
+      {id:'v',track:'video',assetId:'src',start:0,sourceIn:0,length:30,name:'Vídeo'},
+      {id:'m',track:'motion',assetId:null,start:0,sourceIn:0,length:30,name:'Motion',motion:{
+        primary:'#ffffff',secondary:'#333333',scenes:[{start:0,length:30,title:'Edição real',subtitle:'',variant:'impact'}]
+      }}
+    ]
+    const output=path.join(dir,'out.mp4')
+    const {writeFile}=await import('node:fs/promises')
+    await writeFile(output,await renderCuts(project,new Map([['src',new Blob([await readFile(source)])]])))
+    const frame=execFileSync(ffmpegPath,['-v','error','-ss','0.5','-i',output,'-frames:v','1','-f','rawvideo','-pix_fmt','gray','-'],{maxBuffer:3000000})
+    assert.ok(frame.some(value=>value>180))
+  }finally{await rm(dir,{recursive:true,force:true})}
+})
