@@ -29,9 +29,10 @@ const sizes={'9:16':'1080 × 1920','16:9':'1920 × 1080','1:1':'1080 × 1080'};
 function fileMetadata(file,url,kind){if(kind==='image')return Promise.resolve(5);return new Promise((resolve,reject)=>{const m=document.createElement(kind==='audio'?'audio':'video');let timer=setTimeout(()=>{m.removeAttribute('src');reject(Error('Tempo limite ao ler '+file.name))},12000);m.preload='metadata';m.onloadedmetadata=()=>{clearTimeout(timer);const d=m.duration;m.removeAttribute('src');Number.isFinite(d)&&d>0?resolve(d):reject(Error('Duração inválida em '+file.name))};m.onerror=()=>{clearTimeout(timer);reject(Error('Formato não reproduzível: '+file.name))};m.src=url})}
 const download=(data,name)=>{const url=URL.createObjectURL(data);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
 export default function Editor(){
- const layout=useWorkspaceLayout()
  const [studioTab,setStudioTab]=useState('copilot')
  const [project,setProject]=useState(()=>createProject()),[assets,setAssets]=useState([]),[tab,setTab]=useState('media'),[q,setQ]=useState(''),[selected,setSelected]=useState(null),[at,setAt]=useState(0),[playing,setPlaying]=useState(false),[zoom,setZoom]=useState(100),[toast,setToast]=useState(''),[chat,setChat]=useState(''),[messages,setMessages]=useState([]),[modal,setModal]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[cc,setCc]=useState(true),[installed,setInstalled]=useState([]);
+ const portrait=project.aspect==='9:16'
+ const layout=useWorkspaceLayout(portrait)
  const history=useRef([]),original=useRef([]),fileInput=useRef(null),packInput=useRef(null),stage=useRef(null),last=useRef(null),msgbox=useRef(null);
  const [targets,setTargets]=useState({})
  const empty=project.clips.length===0,total=duration(project)
@@ -218,7 +219,7 @@ export default function Editor(){
  const mediaFit=props=>props.fit==='auto' ? project.mediaFit || 'contain' : props.fit
  const mediaStyle=props=>({...transform(props),objectFit:mediaFit(props),objectPosition:props.cropX+'% '+props.cropY+'%'})
  const demoText=at<frames(14)?'O futuro da edição é seu.':at<frames(28)?'Crie mais. Edite melhor.':'Transforme ideias em histórias.';
- return <div className="app" ref={layout.app} style={layout.style}>
+ return <div className={'app'+(portrait?' app-portrait':'')} ref={layout.app} style={layout.style}>
  <header className="header">
    <div className="brand"><span className="mark"><Film size={19} aria-hidden="true"/></span><span>EditUp<span className="brand-dot">.IA</span></span></div>
    <div className="sep"/>

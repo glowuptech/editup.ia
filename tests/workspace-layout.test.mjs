@@ -23,3 +23,10 @@ test('saved dimensions are validated and timeline resizing keeps room for the pa
   assert.equal(defaultTimelineHeight(900),306)
   assert.equal(defaultTimelineHeight(650),260)
 })
+
+test('vertical pane widths coexist with the regular workspace preference',()=>{
+  const saved={ratios:[0.2,0.35,0.45],portraitRatios:[0.18,0.52,0.3],timeline:290}
+  assert.deepEqual(readWorkspaceLayout({getItem:()=>JSON.stringify(saved)}),saved)
+  assert.deepEqual(readWorkspaceLayout({getItem:()=>JSON.stringify({...saved,portraitRatios:[0.5]})}),
+    {ratios:saved.ratios,timeline:290})
+})

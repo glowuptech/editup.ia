@@ -1,7 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
 import {dragPane,fitPanes,paneMinimums,timelineMinimum,readWorkspaceLayout,saveWorkspaceLayout,timelineHeight,defaultTimelineHeight} from '../lib/workspace-layout.mjs'
 
-export function useWorkspaceLayout() {
+export function useWorkspaceLayout(portrait=false) {
+  const ratioKey=portrait?'portraitRatios':'ratios'
   const app=useRef(null)
   const [layout,setLayout]=useState({})
   const current=useRef({})
@@ -36,12 +37,13 @@ export function useWorkspaceLayout() {
     if (index===2) {
       update({...current.current,timeline:timelineHeight(base.value-delta,base.height)},save)
     } else if (base.widths.length===paneMinimums.length && base.width>0) {
-      update({...current.current,ratios:dragPane(base.widths,index,delta).map(width=>width/base.width)},save)
+      update({...current.current,[ratioKey]:dragPane(base.widths,index,delta).map(width=>width/base.width)},save)
     }
   }
 
   const style={}
-  const widths=size.width>0 && layout.ratios ? fitPanes(layout.ratios,size.width) : null
+  const ratios=layout[ratioKey]
+  const widths=size.width>0 && ratios ? fitPanes(ratios,size.width) : null
   const timeline=size.height>0
     ? layout.timeline?timelineHeight(layout.timeline,size.height):defaultTimelineHeight(size.height)
     : 280
@@ -53,7 +55,9 @@ export function useWorkspaceLayout() {
     const first=Math.max(180,Math.min(256,size.width*0.18))
     const space=Math.max(620,size.width-first)
     const center=Math.max(300,space/2.15)
-    const columns=widths || [first,center,space-center]
+    const portraitWidth=Math.max(320,Math.min(size.width*0.43,580,(Math.max(size.height,650)-214)*9/16+28))
+    const columns=widths || (portrait
+      ? [first,Math.max(300,size.width-first-portraitWidth),portraitWidth] : [first,center,space-center])
     return {min:paneMinimums[index],max:Math.round(columns[index]+columns[index+1]-paneMinimums[index+1]),
       now:Math.round(columns[index])}
   }
