@@ -136,3 +136,15 @@ pedido. Se a seleção ou a timeline mudar, gere outra proposta.
 O modelo inicial é `gpt-4.1-mini`. Use `EDITUP_OPENAI_MODEL` para selecionar
 outro modelo com suporte a saídas estruturadas na API Responses. As consultas
 usam a cota do projeto OpenAI. Este fluxo ainda não analisa áudio ou vídeo.
+
+## Legendas SRT e WebVTT
+
+Na biblioteca, abra **Texto → Importar SRT** para revisar e inserir legendas
+UTF-8 nos horários da sequência. A faixa de legendas precisa estar desbloqueada
+e os trechos não podem se sobrepor. O editor arredonda os horários para os
+frames da timeline e permite desfazer a importação inteira de uma vez.
+
+Selecione uma legenda na timeline para editar o texto em **Ajustes manuais**.
+Use **Baixar SRT** ou **Baixar VTT** na aba **Texto** para salvar a faixa em
+um arquivo separado. Essa etapa usa arquivos de legenda existentes. A geração
+por transcrição e a composição no MP4 ainda não estão disponíveis.
