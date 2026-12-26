@@ -153,14 +153,20 @@ por transcrição e a composição no MP4 ainda não estão disponíveis.
 
 Abra **Biblioteca → Motions → Vídeo → Template** e selecione um vídeo compatível
 com o navegador. Informe o início do trecho e analise até 60 segundos por vez.
-Clique em um tempo sugerido para conferir o quadro. A leitura é local, amostra
-quatro quadros por segundo e sinaliza mudanças bruscas que podem ser cortes.
+Use **Ver cena** para conferir cada trecho. A leitura local amostra quatro quadros
+por segundo e usa mudanças bruscas como sugestões de corte. Ajuste o quadro
+inicial, use o cursor do vídeo para adicionar cortes ou una cenas vizinhas.
+Anote textos, movimentos, transições e eventos sonoros manualmente.
+
+Use **Baixar mapa JSON** para guardar o trabalho. Para retomar, selecione o
+mesmo vídeo e use **Abrir mapa JSON**. O arquivo contém tempos e anotações.
+O vídeo original fica separado e precisa ser mantido por você.
 
 Ordem de implementação:
 
 1. Análise local e revisão de possíveis cortes (disponível).
 2. Mapa editável das cenas com correção dos cortes, títulos, sobreposições e
-   marcação de transições e eventos sonoros.
+   marcação de transições e eventos sonoros (disponível).
 3. Geração de composição Remotion a partir de operações e componentes validados.
    Adaptação de textos e tempos ao contexto da edição.
 4. Renderização de prévia, comparação com a referência e publicação no catálogo,

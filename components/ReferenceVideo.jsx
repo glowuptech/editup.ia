@@ -1,21 +1,48 @@
 import {useEffect,useRef,useState} from 'react'
+import SceneMap from './SceneMap'
+import {createSceneMap,readSceneMap} from '../lib/scene-map.mjs'
+import {frames} from '../lib/timeline.mjs'
 import {scanReference} from '../lib/reference-video.mjs'
 
 export default function ReferenceVideo({onClose}) {
   const dialog = useRef(null)
   const video = useRef(null)
   const scan = useRef(null)
+  const revision = useRef(0)
   const [file,setFile] = useState(null)
   const [url,setUrl] = useState('')
   const [duration,setDuration] = useState(0)
   const [start,setStart] = useState('0')
   const [progress,setProgress] = useState(null)
-  const [result,setResult] = useState(null)
+  const [map,setMap] = useState(null)
+
+  function sourceMetadata() {
+    return {name:file.name,durationFrames:frames(duration),width:video.current.videoWidth,height:video.current.videoHeight}
+  }
+
+  async function restoreMap(input) {
+    if (!input) return
+    const attempt=++revision.current
+    setError('')
+    try {
+      if (input.size>40*1024*1024) throw Error('O arquivo de mapa excede 40 MiB.')
+      const saved=readSceneMap(JSON.parse(await input.text()))
+      if (attempt!==revision.current) return
+      const source=sourceMetadata()
+      if (Object.keys(source).some(key=>saved.source[key]!==source[key])) {
+        throw Error('Escolha o vídeo de referência usado para criar este mapa.')
+      }
+      setMap(saved)
+    } catch (failure) {
+      if (attempt!==revision.current) return
+      setError(failure.name==='ZodError' || failure instanceof SyntaxError ? 'O arquivo não contém um mapa de cenas válido.' : failure.message)
+    }
+  }
   const [error,setError] = useState('')
 
   useEffect(()=>{
     dialog.current.showModal()
-    return ()=>scan.current?.abort()
+    return ()=>{revision.current++;scan.current?.abort()}
   },[])
   useEffect(()=>{
     if (!file) return
@@ -32,18 +59,18 @@ export default function ReferenceVideo({onClose}) {
       setError('Informe um início dentro da duração do vídeo.')
       return
     }
+    revision.current++
     const controller = new AbortController()
     scan.current = controller
     video.current.pause()
     setError('')
-    setResult(null)
     setProgress(0)
     try {
       const data = await scanReference(video.current,{
         start:offset,length:60,signal:controller.signal,
         onProgress:(done,total)=>setProgress(Math.round(100 * done / total))
       })
-      setResult(data)
+      setMap(createSceneMap(sourceMetadata(),data))
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure.message)
     } finally {
@@ -62,8 +89,9 @@ export default function ReferenceVideo({onClose}) {
         <p>Analise até 60 segundos por vez para localizar possíveis cortes. A referência fica no navegador.</p>
         <label>Vídeo de referência
           <input type="file" accept="video/*,.mov,.m4v" disabled={progress!==null} onChange={event=>{
+            revision.current++
             setDuration(0)
-            setResult(null)
+            setMap(null)
             setError('')
             setStart('0')
             setUrl('')
@@ -87,14 +115,14 @@ export default function ReferenceVideo({onClose}) {
         </form>}
         {progress!==null && <p role="status">Examinando quadros… {progress}%</p>}
         {error && <p role="alert">{error}</p>}
-        {result && <section aria-label="Cortes sugeridos">
-          <p>{result.start.toFixed(2)}–{result.end.toFixed(2)} s · {result.cuts.length} possíveis cortes</p>
-          <small>Os tempos são aproximados. Movimento brusco e flashes podem aparecer na lista.</small>
-          <ol className="reference-cuts">
-            {result.cuts.map(cut=><li key={cut.seconds}><button className="btn"
-              onClick={()=>{video.current.currentTime=cut.seconds}}>Ver em {cut.seconds.toFixed(2)} s</button></li>)}
-          </ol>
-        </section>}
+        {duration>0 && progress===null && <label>Abrir mapa JSON
+          <input type="file" accept=".json,application/json" onChange={event=>{
+            const [input]=event.target.files
+            event.target.value=''
+            restoreMap(input)
+          }}/>
+        </label>}
+        {map && progress===null && <SceneMap key={map.scenes[0].id} map={map} onChange={setMap} video={video}/>}
       </div>
     </div>
   </dialog>
