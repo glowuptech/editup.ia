@@ -1,4 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
+import {WorkflowShortcuts} from './EditingWorkflow'
+import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs'
 import {cloudClient} from '../lib/cloud.mjs'
 import {requiresSpeechAnalysis,speechAnalysisMessage} from '../lib/assistant.mjs'
 import {proposalFor} from '../lib/copilot.mjs'
@@ -9,7 +11,7 @@ async function sessionForLegacyKey() {
   try {return await cloudClient()?.auth.getSession()} catch {return null}
 }
 
-export default function Copilot({project,clip,asset,at,commit,openSettings}) {
+export default function Copilot({project,clip,asset,at,commit,openSettings,openWorkflow}) {
   const [prompt,setPrompt]=useState('')
   const [result,setResult]=useState(null)
   const [busy,setBusy]=useState(false)
@@ -20,6 +22,11 @@ export default function Copilot({project,clip,asset,at,commit,openSettings}) {
   async function suggest(event) {
     event.preventDefault()
     if (!prompt.trim() || request.current) return
+    const skill=skillForPrompt(prompt)
+    if (skill) {
+      openWorkflow(skill,languageForPrompt(prompt))
+      return
+    }
     if (requiresSpeechAnalysis(prompt)) {
       setResult({message:speechAnalysisMessage})
       return
@@ -41,6 +48,10 @@ export default function Copilot({project,clip,asset,at,commit,openSettings}) {
         return body
       }
       const body=await ask({prompt})
+      if (['montage','captions'].includes(body.action)) {
+        if (!controller.signal.aborted) openWorkflow(body.action,languageForPrompt(prompt))
+        return
+      }
       let proposal=proposalFor(body.action,clip,at)
       if (proposal?.op.type==='aspect' && asset?.kind==='video' && asset.file && clip &&
         !project.tracks.find(track=>track.id===clip.track)?.lock) {
@@ -91,6 +102,7 @@ export default function Copilot({project,clip,asset,at,commit,openSettings}) {
       </div>}
     </div>
     <form className="composer" onSubmit={suggest}>
+      <WorkflowShortcuts openWorkflow={openWorkflow}/>
       <div className="chat-entry">
         <textarea aria-label="Pedido para o GPT" placeholder="Ex.: deixe o vídeo no formato quadrado"
           value={prompt} onChange={event=>setPrompt(event.target.value)} maxLength={1200} required/>

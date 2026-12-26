@@ -7,7 +7,7 @@ test('requests to remove recording mistakes are explained without editing any cl
   assert.equal(requiresSpeechAnalysis(prompt),true)
   const result=parseCommand(prompt,'video-1',30)
   assert.equal(result.op,undefined)
-  assert.match(result.message,/detecção automática/)
+  assert.match(result.message,/Montagem inicial/)
   assert.match(parseCommand('oi',null,0).message,/GPT · OpenAI/)
   assert.equal(parseCommand('Dividir aqui','video-1',30).op.type,'split')
 })

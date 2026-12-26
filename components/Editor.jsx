@@ -7,6 +7,8 @@ import Copilot from './Copilot';
 import SubtitleImport from './SubtitleImport';
 import ReferenceVideo from './ReferenceVideo';
 import TimelineMedia from './TimelineMedia';
+import EditingWorkflow,{WorkflowShortcuts} from './EditingWorkflow';
+import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs';
 import WorkspaceDivider from './WorkspaceDivider';
 import {useWorkspaceLayout} from './useWorkspaceLayout';
 import {hasAudioTrack} from '../lib/audio-track.mjs';
@@ -71,6 +73,22 @@ export default function Editor(){
    download(new Blob([exportSubtitles(project,format)],{type}),name+'.'+format)
  }
  const [referenceOpen,setReferenceOpen]=useState(false)
+ const [workflow,setWorkflow]=useState(null)
+ function openWorkflow(id,language) {
+   setPlaying(false)
+   setWorkflow({id,language})
+ }
+ function applyWorkflow(base,next,mapFrame) {
+   if (projectRef.current!==base) return false
+   history.current.push(base)
+   projectRef.current=next
+   setProject(next)
+   setAt(frame=>mapFrame(frame))
+   setCc(true)
+   setWorkflow(null)
+   inform('Etapa aplicada. Use Desfazer para voltar à sequência anterior.')
+   return true
+ }
  const [settingsOpen,setSettingsOpen]=useState(false)
  const [gptMode,setGptMode]=useState(false)
  const [warning,setWarning]=useState(false)
@@ -169,7 +187,7 @@ export default function Editor(){
    const next=commit({type:'addTrack',trackType:type})
    if(next)setTargets(targets=>({...targets,[type]:next.tracks.find(track=>!old.has(track.id)).id}))
  }
- function send(text){if(!text.trim())return;setChat('');const res=parseCommand(text,selected,at);let success=true;if(res.op)success=commit(res.op);if(res.template)success=addTemplate([...templates,...captions,...installed].find(t=>t.id===res.template));setMessages(old=>[...old,{role:'user',text},{role:'assistant',text:success?res.message:'Não consegui aplicar a alteração. Verifique o clipe selecionado, o cursor e a faixa.'}])}
+ function send(text){if(!text.trim())return;setChat('');const skill=skillForPrompt(text);if(skill){openWorkflow(skill,languageForPrompt(text));return}const res=parseCommand(text,selected,at);let success=true;if(res.op)success=commit(res.op);if(res.template)success=addTemplate([...templates,...captions,...installed].find(t=>t.id===res.template));setMessages(old=>[...old,{role:'user',text},{role:'assistant',text:success?res.message:'Não consegui aplicar a alteração. Verifique o clipe selecionado, o cursor e a faixa.'}])}
  function property(key,value){if(clip)commit({type:'props',id:clip.id,props:{[key]:value}})}
  function exportJson(){const data={schemaVersion:1,project,assets:assets.map(({id,name,kind,duration,source})=>({id,name,kind,duration,source}))};download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'editup-projeto.json')}
  async function exportMP4(){setBusy(true);setError('');try{const body=new FormData();body.append('project',JSON.stringify(project));for(const asset of assets.filter(a=>project.clips.some(c=>c.assetId===a.id)))body.append(asset.id,asset.file);const response=await fetch('/api/export',{method:'POST',body});if(response.status===413)throw Error('O MP4 ultrapassa o limite do servidor local. Salve o projeto e os originais em Projetos → Nuvem.');if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'Falha na exportação.');download(await response.blob(),'editup-edicao.mp4');setModal(false);inform('MP4 exportado.')}catch(e){setError(e.message)}finally{setBusy(false)}}
@@ -188,6 +206,7 @@ export default function Editor(){
    <Settings size={18} aria-hidden="true"/>
  </button>
  {referenceOpen&&<ReferenceVideo onClose={()=>setReferenceOpen(false)}/>}
+ {workflow&&<EditingWorkflow initial={workflow} {...{project,assets}} onClose={()=>setWorkflow(null)} onApply={applyWorkflow}/>}
  {settingsOpen&&<SettingsDialog onClose={()=>setSettingsOpen(false)} onWarning={setWarning}
    openCloud={()=>{setSettingsOpen(false);openProjects(true)}}/>}
  <button className="btn" onClick={undo}>↶ Desfazer</button><button className="btn" disabled={!!importing} onClick={reset}>＋ Novo</button><button className="btn primary" disabled={empty && !assets.length} onClick={()=>{setModal(true);setError('')}}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>Exportar</button></header>
@@ -205,7 +224,7 @@ export default function Editor(){
    <button className="btn" disabled={!project.clips.some(c=>c.track==='caption')} onClick={()=>saveSubtitles('srt')}>Baixar SRT</button>
    <button className="btn" disabled={!project.clips.some(c=>c.track==='caption')} onClick={()=>saveSubtitles('vtt')}>Baixar VTT</button>
  </div>}<div className="cards">{filtered.map(x=><button key={x.id} className="asset" onClick={()=>x.url?addAsset(x):addTemplate(x)}><div className={'thumb '+(x.style||'th6')}>{x.kind==='image'?<img src={x.url} alt=""/>:x.kind==='video'?<video src={x.url} muted preload="metadata"/>:x.kind==='audio'?'♫':x.thumb}<span className="stamp">＋</span></div><div className="meta"><strong>{x.name}</strong>{x.source?.provider==='dropbox'&&<small title={x.source.rev}>Dropbox · cópia</small>}<small>{x.url?format(frames(x.duration)).slice(3):'Template · '+x.seconds+'s'}</small></div></button>)}</div>{!filtered.length&&<div className="empty">{'Importe arquivos locais para começar. Clique na mídia para inserir na timeline.'}</div>}{tab==='motion'&&<button className="btn add-lib" onClick={()=>{setPlaying(false);setReferenceOpen(true)}}>Vídeo → Template</button>}<button className="btn add-lib" onClick={()=>packInput.current.click()}>＋ Instalar template JSON</button><input ref={packInput} hidden type="file" accept=".json,application/json" onChange={async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{if(f.size>1024*1024)throw Error('Pacote maior que 1 MB.');const list=readTemplatePack(JSON.parse(await f.text()));setInstalled(old=>[...old,...list.filter(t=>![...templates,...captions,...old].some(x=>x.id===t.id))]);setTab('motion');inform('Pacote declarativo instalado nesta sessão.')}catch(err){inform(err.message)}}}/></div>}<div className="library-bottom"><span className="avatar" aria-hidden="true">▤</span><div><strong style={{color:'#e6ebf1'}}>Arquivos locais</strong><br/><small>{assets.length} {assets.length===1?"arquivo":"arquivos"} na biblioteca</small></div></div></section>
- <section className="assistant"><div className="pane-head"><div className="assist-title"><span className="spark">✦</span><strong>Copiloto de edição</strong></div><button aria-label="Limpar chat" onClick={()=>{setMessages([]);setGptMode(false)}}>＋</button></div><div className="assistant-tabs"><button className={gptMode?'':'active'} aria-pressed={!gptMode} onClick={()=>setGptMode(false)}>Chat local</button><button className={gptMode?'active':''} aria-pressed={gptMode} onClick={()=>{setPlaying(false);setGptMode(true)}}>GPT · OpenAI</button></div>{gptMode?<Copilot {...{project,clip,at,commit}} asset={assets.find(item=>item.id===clip?.assetId)} openSettings={()=>{setPlaying(false);setSettingsOpen(true)}}/>:<><div ref={msgbox} className="messages"><div className="context">◎ {project.aspect} · {clip?.name||'Sem seleção'}</div>{!messages.length&&<p className="chat-hint">Use os comandos abaixo ou digite uma instrução, como “formato vertical”.</p>}{messages.map((x,i)=><div key={i} className={'msg '+(x.role==='user'?'user':'assistant-msg')}><div className="sender">{x.role==='user'?'VOCÊ':'✦ EditUp.IA'}</div><div className="bubble">{x.text}</div></div>)}</div><div className="composer"><div className="chips">{['Dividir aqui','Adicionar motion','Adicionar legenda','Formato horizontal'].map(x=><button key={x} onClick={()=>send(x)}>{x}</button>)}</div><div className="chat-entry"><textarea value={chat} placeholder="O que você quer editar?" aria-label="Comando de edição" onChange={e=>setChat(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(chat)}}}/><button className="send" onClick={()=>send(chat)} aria-label="Enviar">↑</button></div><small>Chat local · comandos rápidos</small></div></>}</section>
+ <section className="assistant"><div className="pane-head"><div className="assist-title"><span className="spark">✦</span><strong>Copiloto de edição</strong></div><button aria-label="Limpar chat" onClick={()=>{setMessages([]);setGptMode(false)}}>＋</button></div><div className="assistant-tabs"><button className={gptMode?'':'active'} aria-pressed={!gptMode} onClick={()=>setGptMode(false)}>Chat local</button><button className={gptMode?'active':''} aria-pressed={gptMode} onClick={()=>{setPlaying(false);setGptMode(true)}}>GPT · OpenAI</button></div>{gptMode?<Copilot {...{project,clip,at,commit,openWorkflow}} asset={assets.find(item=>item.id===clip?.assetId)} openSettings={()=>{setPlaying(false);setSettingsOpen(true)}}/>:<><div ref={msgbox} className="messages"><div className="context">◎ {project.aspect} · {clip?.name||'Sem seleção'}</div>{!messages.length&&<p className="chat-hint">Escolha uma etapa abaixo ou digite um ajuste, como “formato vertical”.</p>}{messages.map((x,i)=><div key={i} className={'msg '+(x.role==='user'?'user':'assistant-msg')}><div className="sender">{x.role==='user'?'VOCÊ':'✦ EditUp.IA'}</div><div className="bubble">{x.text}</div></div>)}</div><div className="composer"><WorkflowShortcuts openWorkflow={openWorkflow}/><div className="chat-entry"><textarea value={chat} placeholder="O que você quer editar?" aria-label="Comando de edição" onChange={e=>setChat(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(chat)}}}/><button className="send" onClick={()=>send(chat)} aria-label="Enviar">↑</button></div><small>Chat local · comandos e etapas</small></div></>}</section>
  <section className="effects-panel"><div className="pane-head"><strong>Ajustes manuais</strong><button disabled={!clip} onClick={()=>commit({type:'props',id:clip.id,props:{text:'',scale:100,opacity:100,blur:0,posX:0,cropX:50,cropY:50,fit:'auto',color:'#3d7d62',easing:'ease-in-out',volume:100}})}>↺</button></div><div className="inspector"><h4>{clip?.name||'Nenhum clipe selecionado'}</h4>{clip?<><div className="effect-summary"><span className="kind">{project.tracks.find(t=>t.id===clip.track)?.name}</span><small>{format(clip.start).slice(3)} — {format(end(clip)).slice(3)}</small></div><div className="effect-group"><div className="effect-subtitle">Tempo</div><label>Faixa
    <select aria-label="Faixa do clipe" value={clip.track} onChange={e=>commit({type:'moveTrack',id:clip.id,track:e.target.value})}>
      {project.tracks.filter(track=>track.type===clipTrack?.type).map(track=><option key={track.id} value={track.id} disabled={track.lock}>{track.name}</option>)}

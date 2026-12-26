@@ -156,8 +156,8 @@ frames da timeline e permite desfazer a importação inteira de uma vez.
 
 Selecione uma legenda na timeline para editar o texto em **Ajustes manuais**.
 Use **Baixar SRT** ou **Baixar VTT** na aba **Texto** para salvar a faixa em
-um arquivo separado. Essa etapa usa arquivos de legenda existentes. A geração
-por transcrição e a composição no MP4 ainda não estão disponíveis.
+um arquivo separado. Para gerar legendas a partir da fala, use **Adicionar legenda** no copiloto.
+A composição de legendas no MP4 ainda não está disponível.
 
 ## Vídeo → Template
 
@@ -228,3 +228,35 @@ monitor. Arraste a borda superior da timeline para ajustar a altura. As medidas
 ficam salvas no navegador. Você também pode focar uma divisória com Tab e usar
 as setas, com Shift para passos maiores. Duplo clique ou Home restaura as
 dimensões padrão. Em telas estreitas, o editor mantém o layout responsivo.
+
+## Etapas de edição no copiloto
+
+Os atalhos **Montagem inicial**, **Adicionar legenda** e **Modelos de montagem**
+abrem etapas revisáveis no chat. Pedidos de montagem e legendagem digitados no
+chat também abrem a etapa correspondente. A classificação, a análise de tomadas
+e a tradução têm instruções e formatos de saída próprios. Os especialistas
+retornam dados, e o editor valida e aplica as operações na timeline.
+
+- **Montagem inicial** analisa o áudio e a transcrição para sugerir pausas de
+  baixo volume, falsas partidas e frases repetidas. A revisão mostra o que sai
+  e a versão sugerida para manter. A comparação de tomadas usa o texto, sem
+  avaliar expressão, performance vocal ou qualidade visual.
+- **Adicionar legenda** cria blocos sincronizados. Detecta o idioma original ou
+  traduz para português, inglês, espanhol ou francês, preservando os tempos.
+- **Modelos de montagem** incluem Reel de fala, Entrevista limpa e Aula
+  legendada. Eles combinam formato, montagem e legendagem conforme o modelo.
+  Estilos animados de legenda ainda ficam para outra etapa.
+
+Escolha uma faixa de fala se houver áudio sobreposto. Cada análise aceita até
+10 minutos de fala em até 40 clipes. O navegador extrai trechos WAV mono de até
+45 segundos e envia somente esses trechos à OpenAI. A transcrição usa
+`whisper-1`; a comparação e a tradução usam o modelo do copiloto. Para análise
+segura de pausas, a etapa preserva janelas de baixo volume dentro de frases já
+transcritas. Respirações audíveis e retomadas ambíguas podem requerer edição manual.
+
+Os cortes aceitos fecham os intervalos em todas as faixas. Faixas bloqueadas
+impedem ajustes que as afetem. Legendas existentes são preservadas, e a
+sobreposição precisa ser resolvida antes de inserir novas legendas. Use
+**Desfazer** para reverter a etapa inteira. O MP4 local continua limitado a
+cortes e áudio sincronizado. As legendas ficam na prévia, no projeto e em
+SRT/VTT para exportação separada.

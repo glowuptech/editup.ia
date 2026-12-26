@@ -83,3 +83,9 @@
 .scene-map .settings-actions{flex-wrap:wrap;align-items:end;margin-bottom:10px}
 .scene-annotations{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
 .scene-annotations textarea{width:100%;resize:vertical;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px}
+
+.workflow-form{display:grid;gap:10px}
+.workflow-review{padding-inline-start:22px;max-height:230px;overflow:auto;overflow-wrap:anywhere}
+.workflow-review li{margin-bottom:8px}
+.workflow-review li label{display:flex;align-items:flex-start;gap:6px}
+.workflow-review li input[type=checkbox]{width:auto;margin-top:3px}
