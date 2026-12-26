@@ -86,3 +86,16 @@
 .cloud input[type=file]{margin-bottom:15px;width:100%}
 .cloud button{min-height:32px}
 @media(max-width:520px){.versions{padding:14px}.version-row{flex-wrap:wrap;gap:8px}.version-row input{flex-basis:100%}}
+.dropbox{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.dropbox label{display:block;color:var(--muted);font-size:11px;margin-bottom:10px}
+.dropbox input,.dropbox select,.dropbox .btn{display:block;width:100%;margin-top:5px;text-align:left;color:var(--text)}
+.dropbox .btn{text-align:center;font-size:11px;text-decoration:none}
+.dropbox .primary{color:#101b17}
+.dropbox p{color:var(--muted);margin:9px 0;font-size:11px}
+.dropbox [role=alert]{color:#ffaca9}
+.dropbox [role=status]{color:var(--accent)}
+.dbx-actions{display:flex;justify-content:space-between;margin-bottom:8px}
+.dbx-entry{display:grid;text-align:left;width:100%;gap:3px;border-top:1px solid var(--border);padding:8px 3px;color:var(--text);font-size:11px}
+.dbx-entry small{color:var(--accent)}
+.dbx-entry:disabled small{color:var(--muted)}
+.dbx-disconnect{margin-top:12px;font-size:11px}

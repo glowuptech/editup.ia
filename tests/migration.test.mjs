@@ -11,6 +11,7 @@ test('shared Postgres preserves existing data and isolates EditUp.IA users and w
   const a = '00000000-0000-4000-8000-000000000001'
   const b = '00000000-0000-4000-8000-000000000002'
   await pg.exec(`
+    create role service_role bypassrls;
     create role authenticated;
     create role anon;
     create schema auth;
@@ -24,11 +25,15 @@ test('shared Postgres preserves existing data and isolates EditUp.IA users and w
     alter default privileges in schema public grant all on tables to anon, authenticated;
   `)
   await pg.exec(await readFile(migration,'utf8'))
+  const dropbox = new URL('../supabase/migrations/20261226012000_editup_dropbox_connections.sql',import.meta.url)
+  await pg.exec(await readFile(dropbox,'utf8'))
+  const connections = 'public.editup_dropbox_connections'
   assert.deepEqual((await pg.query('select * from public.projects')).rows,[{name:'preserve'}])
   const spaces = 'public.editup_workspaces'
   const versions = 'public.editup_project_versions'
   const denied = {code:'42501'}
   await pg.exec('set role anon')
+  await assert.rejects(pg.query('select * from '+connections),denied)
   await assert.rejects(pg.query('select * from '+spaces),denied)
   await assert.rejects(pg.query('select * from '+versions),denied)
   await pg.exec("set role authenticated; set request.jwt.claim.sub = '"+a+"'")
@@ -39,6 +44,16 @@ test('shared Postgres preserves existing data and isolates EditUp.IA users and w
   const sa = (await newSpace(a)).rows[0].id
   await assert.rejects(save(a,sa,{}),{code:'23514'})
   await save(a,sa)
+  await assert.rejects(pg.query('select * from '+connections),denied)
+  await assert.rejects(pg.query('delete from '+connections),denied)
+  await pg.exec('set role service_role')
+  const connect = owner => pg.query('insert into '+connections+
+    ' (id,owner_id,workspace_id,sealed_data) values (gen_random_uuid(),$1,$2,$3)', [owner,sa,'x'.repeat(80)])
+  await assert.rejects(connect(b),{code:'23503'})
+  await connect(a)
+  await assert.rejects(connect(a),{code:'23505'})
+  await pg.exec('set role authenticated')
+  await assert.rejects(connect(a),denied)
   await assert.rejects(pg.query("update "+versions+" set name='outro'"),denied)
   await assert.rejects(pg.query('truncate '+versions),denied)
   await pg.exec("set request.jwt.claim.sub = '"+b+"'")

@@ -6,8 +6,8 @@ const CloudProjects = dynamic(() => import('./CloudProjects'), {
   loading: () => <p>Carregando opções da nuvem…</p>
 })
 
-export default function Projects({session, onClose, onOpen, onSaved}) {
-  const [cloud,setCloud] = useState(false)
+export default function Projects({session, onClose, onOpen, onSaved, startCloud=false}) {
+  const [cloud,setCloud] = useState(startCloud)
   const dialog = useRef(null)
   const [name, setName] = useState(session.project.name)
   const [rows, setRows] = useState(null)

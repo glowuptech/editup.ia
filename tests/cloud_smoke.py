@@ -1,4 +1,5 @@
 """Browser integration with intercepted Supabase responses. See README for test-only env."""
+import subprocess
 from playwright.sync_api import sync_playwright
 
 owner = "00000000-0000-4000-8000-000000000001"
@@ -42,6 +43,67 @@ def respond(route):
     route.fulfill(json=payload, headers={'Access-Control-Allow-Origin':'*'})
 
 
+def check_dropbox(page, click):
+    video = subprocess.check_output([
+        'ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:duration=1',
+        '-c:v', 'libx264', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1'
+    ])
+    actions = []
+
+    def dropbox(route):
+        body = route.request.post_data_json
+        assert body['space'] == spaces[0]['id']
+        assert route.request.headers['authorization'] == 'Bearer test-session'
+        action = body['action']
+        actions.append(action)
+        if action == 'status':
+            route.fulfill(json={'connected': 'start' in actions})
+        elif action == 'start':
+            assert body['path'] == '/Clientes/Estúdio'
+            route.fulfill(json={'url': 'https://www.dropbox.com/oauth2/authorize?test'})
+        elif action == 'list':
+            if 'item' not in body:
+                entries = [dict(id='id:dir', name='Brutos', folder=True)]
+                cursor = None
+            else:
+                assert body['item'] == 'id:dir'
+                if 'cursor' not in body:
+                    entries, cursor = [], 'next'
+                else:
+                    assert body['cursor'] == 'next'
+                    entries = [dict(id='id:take', name='Take.mp4', rev='abc', size=len(video))]
+                    cursor = None
+            route.fulfill(json=dict(root='Estúdio', entries=entries, cursor=cursor))
+        elif action == 'download':
+            assert body['item'] == 'id:take' and body['rev'] == 'abc'
+            route.fulfill(body=video, content_type='video/mp4')
+        elif action == 'disconnect':
+            route.fulfill(json=dict(disconnected=True, revoked=True))
+        else:
+            route.abort()
+            errors.append(action)
+
+    page.route('**/api/dropbox', dropbox)
+    click('＋ Novo')
+    click('Dropbox')
+    page.get_by_label('Pasta no Dropbox').fill('/Clientes/Estúdio')
+    click('Conectar Dropbox')
+    link = page.get_by_role('link', name='Abrir Dropbox', exact=False)
+    assert link.get_attribute('target') == '_blank'
+    click('Verificar conexão')
+    page.get_by_text('Brutos', exact=True).click()
+    click('Carregar mais')
+    page.get_by_text('Take.mp4', exact=True).click()
+    page.locator('.asset').click()
+    page.wait_for_function("document.querySelector('.stage video')?.videoWidth === 320")
+    assert page.locator('.clip').count() == 1
+    click('Dropbox')
+    click('Desconectar')
+    page.get_by_label('Pasta no Dropbox').wait_for()
+    assert actions[-1] == 'disconnect'
+    assert page.locator('.clip').count() == 1
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/chromium')
     page = browser.new_page()
@@ -83,6 +145,9 @@ with sync_playwright() as pw:
     cloud()
     click('Excluir')
     page.get_by_text('Nenhuma versão neste espaço.').wait_for()
+    click('Fechar')
+    check_dropbox(page, click)
+    cloud()
     click('Sair')
     page.get_by_label('E-mail').wait_for()
     assert not errors, errors
