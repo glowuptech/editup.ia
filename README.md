@@ -21,7 +21,7 @@ O protótipo visual está em `design/`. O blueprint completo v1.1 está em `docs
 - Importação local de mídia, inserção na sequência, seleção, reprodução, cursor, divisão, remoção, propriedades, undo, formatos 9:16, 16:9 e 1:1.
 - Chat com comandos locais e aba GPT para propostas de edição revisáveis.
 - Templates declarativos JSON com exemplo em `examples/`; não executa código de terceiros.
-- Exportação do estado JSON; MP4 por FFmpeg para sequência contínua de cortes de vídeo local, sem composição de overlays, efeitos, ou trilha separada. A rota valida os limites e rejeita recursos que não suporta.
+- Exportação do estado JSON; MP4 por FFmpeg para sequência contínua de cortes de vídeo local, com áudio vinculado, sem composição de overlays, efeitos ou mixagem independente. A rota valida os limites e rejeita recursos que não suporta.
 - Dropbox opcional com OAuth, uma pasta por espaço privado, navegação paginada e importação de cópias de mídia por revisão.
 
 O editor abre um projeto vazio em 16:9. Importe um arquivo e clique nele para inserir na sequência. Abra **Projetos** para recuperar versões salvas. A primeira versão do renderizador é um teste local (150 MB de upload e 600 segundos por padrão); não publique esta rota sem autenticação, quotas, armazenamento privado, fila, isolamento e proteção contra abuso. O objetivo para vídeos longos é processamento assíncrono com proxies, não fazer upload de todos os arquivos por FormData.
@@ -203,3 +203,20 @@ A remoção apaga o cookie e a revogação definitiva pode ser feita no provedor
 
 Supabase continua disponível para versões na nuvem, vínculos Dropbox antigos
 por espaço, Vercel Blob e relatórios administrativos de cobrança.
+
+## Faixas e áudio vinculado
+
+Ao inserir um vídeo com áudio detectado, o editor coloca a imagem na faixa de
+vídeo e o áudio numa faixa compatível, usando o mesmo arquivo original. Cortar,
+mover, aparar ou excluir uma parte vinculada também afeta a outra. Para editar
+cada parte de forma independente, selecione um dos clipes e use **Desvincular
+áudio e vídeo**. Para silenciar sem separar o vínculo, use o volume do clipe de
+áudio ou silencie a faixa.
+
+Em **Timeline → ＋ Faixa**, adicione camadas de vídeo, áudio e motion. Clique no
+nome da faixa para escolher o destino das próximas inserções compatíveis ou
+use o campo **Faixa** nos ajustes de um clipe existente. Faixas de vídeo e motion
+mais acima aparecem à frente no monitor. O monitor reproduz as faixas de áudio
+visíveis em conjunto. O MP4 local continua limitado a uma sequência visual
+contínua de cortes, com o áudio original vinculado e seu volume. Sobreposições,
+efeitos e áudio independente ainda ficam na prévia e nas versões do projeto.
