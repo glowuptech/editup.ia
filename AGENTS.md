@@ -18,3 +18,4 @@
 - Informe o hash, a branch e o resultado da publicação. Liste os arquivos de migration a aplicar em ordem ou diga explicitamente que não há migration. Se o push falhar, identifique o commit como local.
 - O banco é compartilhado. Todas as tabelas do aplicativo, inclusive tabelas de associação, devem se chamar `editup_<nome>`, por exemplo `editup_files` e `editup_movies`. Use esses nomes também nas consultas, referências e políticas de acesso.
 - Restrinja cada migration aos objetos do EditUp. Preserve tabelas e dados de outros sistemas. Entregue os scripts para o usuário aplicar e só execute migrations no banco compartilhado com autorização explícita.
+- Termine cada entrega com um microprompt pronto para copiar no v0. Use “Atualize para o commit <hash> e aplique a migração <arquivo>” ou “Atualize para o commit <hash>. Nenhuma nova migração é necessária.” Use o hash confirmado na main e, se houver várias migrações, liste os arquivos na ordem de aplicação.
