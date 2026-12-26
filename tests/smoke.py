@@ -16,24 +16,30 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.goto("http://localhost:3000", wait_until="networkidle")
     def click(label):
         page.get_by_role("button", name=label, exact=True).click()
-    click("＋ Novo")
+    assert page.title().startswith("EditUp.IA")
+    assert page.locator(".clip, .asset, .msg").count() == 0
+    assert "GlowUp" not in page.locator("body").inner_text()
+    assert page.locator(".transport .time").inner_text() == "00:00:00 / 00:00:00"
+    assert page.get_by_role("button", name="Reproduzir").is_disabled()
+    assert page.locator(".stage").get_attribute("data-aspect") == "16:9"
     page.locator('input[type=file]').first.set_input_files(source)
     page.locator(".asset").first.click()
-    click("Projetos locais")
+    click("Projetos")
     page.get_by_label("Nome do projeto").fill("Teste local")
     click("Salvar versão")
     page.get_by_text("Teste local", exact=True).wait_for()
     page.reload(wait_until="networkidle")
-    click("Projetos locais")
+    click("Projetos")
     click("Abrir")
     page.locator(".asset").first.wait_for()
-    click("↗ Exportar")
+    click("Exportar")
     with page.expect_download(timeout=30000) as download:
         click("Exportar MP4 (cortes)")
     duration = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries",
         "format=duration", "-of", "csv=p=0", download.value.path()])
+    assert download.value.suggested_filename == "editup-edicao.mp4"
     assert abs(float(duration)-2) < 0.1
-    click("Projetos locais")
+    click("Projetos")
     click("Excluir")
     page.get_by_text("Nenhuma versão salva.").wait_for()
     browser.close()

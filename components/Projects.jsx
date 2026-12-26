@@ -1,7 +1,13 @@
 import {useEffect, useRef, useState} from 'react'
+import dynamic from 'next/dynamic'
 import {listVersions, saveVersion, deleteVersion, loadVersion} from '../lib/projects.mjs'
 
+const CloudProjects = dynamic(() => import('./CloudProjects'), {
+  loading: () => <p>Carregando opções da nuvem…</p>
+})
+
 export default function Projects({session, onClose, onOpen, onSaved}) {
+  const [cloud,setCloud] = useState(false)
   const dialog = useRef(null)
   const [name, setName] = useState(session.project.name)
   const [rows, setRows] = useState(null)
@@ -28,12 +34,17 @@ export default function Projects({session, onClose, onOpen, onSaved}) {
     run(refresh)
   }, [])
 
-  return <dialog className="versions" ref={dialog} aria-label="Projetos locais"
+  return <dialog className="versions" ref={dialog} aria-label="Projetos"
     onCancel={e => busy ? e.preventDefault() : onClose()}>
     <div className="version-row">
-      <h2>Projetos locais</h2>
+      <h2>Projetos</h2>
       <button disabled={busy} onClick={onClose} aria-label="Fechar">✕</button>
     </div>
+    <div className="project-tabs">
+      <button disabled={busy} aria-pressed={!cloud} onClick={()=>setCloud(false)}>Neste navegador</button>
+      <button disabled={busy} aria-pressed={cloud} onClick={()=>setCloud(true)}>Nuvem</button>
+    </div>
+    {cloud ? <CloudProjects {...{session, onOpen, onSaved, busy, setBusy}}/> : <>
     <p>Salve uma versão com todas as mídias da biblioteca. Ela fica neste navegador e pode ser perdida ao limpar os dados do site.</p>
     <form className="version-row" onSubmit={e => {
       e.preventDefault()
@@ -66,5 +77,6 @@ export default function Projects({session, onClose, onOpen, onSaved}) {
         }
       })}>Excluir</button>
     </div>)}
+    </>}
   </dialog>
 }

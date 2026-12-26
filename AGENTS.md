@@ -1,4 +1,4 @@
-# Instruções para o Codex — Frameflow AI
+# Instruções para o Codex — EditUp.IA
 
 - Ler README.md, docs/Blueprint_Editor_de_Video_IA.docx e o HTML de design/ antes de alterar escopo/layout.
 - Preservar a interface aprovada: preview à direita, ocupando toda a altura; chat no centro; painel manual e código; timeline inferior compacta sob os demais painéis, não sob o preview. Interface desktop com alternativas responsivas.
