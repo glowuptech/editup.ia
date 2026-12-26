@@ -12,7 +12,7 @@ export async function POST(request) {
   const token=request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]
   if (!token) return reply({error:'Entre pelo Supabase para usar o GPT.'},401)
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!url || !key) return reply({error:'Configure o Supabase para usar o GPT.'},503)
   const parsed=input.safeParse(await request.json().catch(()=>null))
   if (!parsed.success) return reply({error:'Informe um pedido entre 1 e 1.200 caracteres.'},400)

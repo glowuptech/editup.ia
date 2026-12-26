@@ -32,7 +32,7 @@
 .service-icon.blob{color:#e4e9f1;background:#ffffff10}
 .service-icon.openai{color:#c8b3ff;background:#ae7aff1f}
 .settings-body .pill{display:flex;align-items:center;gap:4px;border:1px solid #ffffff0e;font-size:10.5px;padding:3px 8px;border-radius:24px;color:#c0c9d7;background:#aab5c513}
-.settings-body .pill.ok{color:var(--accent);background:#92e9ca14}
+.settings-body .pill.ok,.settings-body .pill.connected{color:var(--accent);background:#92e9ca14}
 .settings-body .pill.error{color:#ffaf98;background:#ff845511}
 .settings-body .pill.missing{color:#edca93;background:#e3ab5810}
 .integration-body{padding:15px;border-top:1px solid var(--border);display:flex;align-items:flex-start;flex-direction:column;gap:12px}
