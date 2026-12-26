@@ -1,3 +1,4 @@
+import {integrationConfig} from '../../../lib/integrations.mjs'
 import {createClient} from '@supabase/supabase-js'
 import {z} from 'zod'
 import {browse, DropboxError, finishOAuth, readOAuth, startOAuth} from '../../../lib/dropbox-service.mjs'
@@ -11,6 +12,7 @@ const json = (body,status=200,extra={}) => Response.json(body,{
 const id = z.string().regex(/^id:[A-Za-z0-9_-]{1,200}$/)
 const schema = z.discriminatedUnion('action',[
   z.object({action:z.literal('status')}),
+  z.object({action:z.literal('check')}),
   z.object({action:z.literal('start'),path:z.string().trim().min(1).max(500)}),
   z.object({action:z.literal('list'),item:id.optional(),cursor:z.string().max(16384).optional()}),
   z.object({action:z.literal('download'),item:id,offset:z.int().nonnegative().optional(),rev:z.string().regex(/^[a-f0-9]{1,100}$/i)}),
@@ -22,9 +24,10 @@ function trustedTransport(endpoint) {
     ['localhost','127.0.0.1'].includes(endpoint.hostname))
 }
 
-function configuration() {
-  const {DROPBOX_APP_KEY:appKey,DROPBOX_APP_SECRET:appSecret,DROPBOX_REDIRECT_URI:redirect,
-    EDITUP_DROPBOX_ENCRYPTION_KEY:key,NEXT_PUBLIC_SUPABASE_URL:url,
+async function configuration() {
+  const {values}=await integrationConfig('dropbox')
+  const {appKey,appSecret,redirect}=values.dropbox
+  const {EDITUP_DROPBOX_ENCRYPTION_KEY:key,NEXT_PUBLIC_SUPABASE_URL:url,
     SUPABASE_SECRET_KEY:secret} = process.env
   if (appKey && appSecret && redirect && /^[a-f\d]{64}$/i.test(key) && url && secret?.startsWith('sb_secret_')) {
     const target = new URL(redirect)
@@ -72,7 +75,7 @@ export async function POST(request) {
   try {
     const jwt = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]
     if (!jwt) return json({error:'Entre na sua conta para continuar.'},401)
-    const config = configuration()
+    const config = await configuration()
     if (request.headers.get('origin')!==new URL(config.redirect).origin) return json({error:'Origem diferente da URL cadastrada.'},403)
     const parsed = schema.safeParse(await request.json().catch(()=>null))
     if (!parsed.success) return json({error:'Solicitação inválida.'},400)
@@ -87,6 +90,7 @@ export async function POST(request) {
       const auth = startOAuth(config,user.id,input.space,input.path)
       return json({url:auth.url},200,{'Set-Cookie':cookie(auth.cookie,config)})
     }
+    if (!row && input.action==='check') return json({connected:false})
     if (!row) return json({error:'Conecte o Dropbox a este espaço.'},409)
     const result = await browse(config,store,row,input)
     return result instanceof Response ? result : json(result)
@@ -107,7 +111,7 @@ export async function GET(request) {
     })
   }
   try {
-    config = configuration()
+    config = await configuration()
     const query = new URL(request.url).searchParams
     const pending = readOAuth(config,request.cookies.get(cookieName)?.value,query.get('state'))
     const code = query.get('code')

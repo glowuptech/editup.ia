@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
+import SignIn from './SignIn'
 import {cloudClient, cloudStore} from '../lib/cloud.mjs'
 import {formatSize} from '../lib/media.mjs'
 import {TransferError, uploadOriginals, restoreOriginals} from '../lib/cloud-media.mjs'
@@ -52,21 +53,7 @@ export default function CloudProjects(props) {
         })}>Sair</button>
       </div>
       <Workspace key={user.id} {...props} run={run} client={client} owner={user.id}/>
-    </> : <form className="signin" onSubmit={e=>{
-      e.preventDefault()
-      const form = new FormData(e.currentTarget)
-      run(async()=>{
-        const {error} = await client.auth.signInWithPassword({
-          email:form.get('email').trim(), password:form.get('password')
-        })
-        if (error) throw error
-      })
-    }}>
-      <p>Entre com sua conta existente do Supabase deste projeto.</p>
-      <input name="email" type="email" required autoComplete="username" aria-label="E-mail" placeholder="E-mail"/>
-      <input name="password" type="password" required autoComplete="current-password" aria-label="Senha" placeholder="Senha"/>
-      <button className="btn primary" disabled={props.busy}>Entrar</button>
-    </form>}
+    </> : <SignIn client={client} run={run} busy={props.busy}/>}
     {props.busy && !user && <p role="status">Processando…</p>}
     {error && <p role="alert">{error}</p>}
   </div>

@@ -27,12 +27,15 @@ test('shared Postgres preserves existing data and isolates EditUp.IA users and w
   await pg.exec(await readFile(migration,'utf8'))
   const dropbox = new URL('../supabase/migrations/20261226012000_editup_dropbox_connections.sql',import.meta.url)
   await pg.exec(await readFile(dropbox,'utf8'))
+  const integrations = 'public.editup_integrations'
+  await pg.exec(await readFile(new URL('../supabase/migrations/20261226033000_editup_integrations.sql',import.meta.url),'utf8'))
   const connections = 'public.editup_dropbox_connections'
   assert.deepEqual((await pg.query('select * from public.projects')).rows,[{name:'preserve'}])
   const spaces = 'public.editup_workspaces'
   const versions = 'public.editup_project_versions'
   const denied = {code:'42501'}
   await pg.exec('set role anon')
+  await assert.rejects(pg.query('select * from '+integrations),denied)
   await assert.rejects(pg.query('select * from '+connections),denied)
   await assert.rejects(pg.query('select * from '+spaces),denied)
   await assert.rejects(pg.query('select * from '+versions),denied)
@@ -46,7 +49,10 @@ test('shared Postgres preserves existing data and isolates EditUp.IA users and w
   await save(a,sa)
   await assert.rejects(pg.query('select * from '+connections),denied)
   await assert.rejects(pg.query('delete from '+connections),denied)
+  await assert.rejects(pg.query('select * from '+integrations),denied)
   await pg.exec('set role service_role')
+  await pg.query('insert into '+integrations+' (scope,provider,sealed_data) values ($1,$2,$3)', ['test','openai','x'.repeat(80)])
+  assert.equal((await pg.query('select scope from '+integrations)).rows[0].scope,'test')
   const connect = owner => pg.query('insert into '+connections+
     ' (id,owner_id,workspace_id,sealed_data) values (gen_random_uuid(),$1,$2,$3)', [owner,sa,'x'.repeat(80)])
   await assert.rejects(connect(b),{code:'23503'})
