@@ -2,7 +2,6 @@ import {useRef} from 'react'
 import {CodeXml,SlidersHorizontal,Sparkles} from 'lucide-react'
 
 const tabs = [
-  ['copilot','Copiloto',Sparkles],
   ['adjustments','Ajustes',SlidersHorizontal],
   ['code','Código',CodeXml]
 ]

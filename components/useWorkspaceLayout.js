@@ -26,7 +26,7 @@ export function useWorkspaceLayout(portrait=false) {
   function measure(index) {
     const element=app.current
     const height=element.clientHeight
-    if (index===2) {
+    if (index===3) {
       return {height,value:element.querySelector('.timeline').offsetHeight}
     }
     const widths=getComputedStyle(element).gridTemplateColumns.split(/\s+/).map(parseFloat)
@@ -34,7 +34,7 @@ export function useWorkspaceLayout(portrait=false) {
   }
 
   function resize(index,base,delta,save=false) {
-    if (index===2) {
+    if (index===3) {
       update({...current.current,timeline:timelineHeight(base.value-delta,base.height)},save)
     } else if (base.widths.length===paneMinimums.length && base.width>0) {
       update({...current.current,[ratioKey]:dragPane(base.widths,index,delta).map(width=>width/base.width)},save)
@@ -51,13 +51,11 @@ export function useWorkspaceLayout(portrait=false) {
   if (size.height>0) style['--workspace-timeline']=timeline+'px'
 
   function accessibleValue(index) {
-    if (index===2) return {min:timelineMinimum,max:timelineHeight(Infinity,size.height),now:timeline}
-    const first=Math.max(180,Math.min(256,size.width*0.18))
-    const space=Math.max(620,size.width-first)
-    const center=Math.max(300,space/2.15)
-    const portraitWidth=Math.max(320,Math.min(size.width*0.43,580,(Math.max(size.height,650)-214)*9/16+28))
-    const columns=widths || (portrait
-      ? [first,Math.max(300,size.width-first-portraitWidth),portraitWidth] : [first,center,space-center])
+    if (index===3) return {min:timelineMinimum,max:timelineHeight(Infinity,size.height),now:timeline}
+    const first=Math.max(150,Math.min(220,size.width*0.16))
+    const monitor=portrait?Math.max(280,Math.min(size.width*0.35,(Math.max(size.height,650)-214)*9/16+28)):Math.max(280,size.width*0.31)
+    const inspector=230
+    const columns=widths || [first,Math.max(240,size.width-first-inspector-monitor),inspector,monitor]
     return {min:paneMinimums[index],max:Math.round(columns[index]+columns[index+1]-paneMinimums[index+1]),
       now:Math.round(columns[index])}
   }
