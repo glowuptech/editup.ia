@@ -1,3 +1,4 @@
+import {ArrowUp} from 'lucide-react'
 import {useEffect,useRef,useState} from 'react'
 import {WorkflowShortcuts} from './EditingWorkflow'
 import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs'
@@ -106,7 +107,7 @@ export default function Copilot({project,clip,asset,at,commit,openSettings,openW
       <div className="chat-entry">
         <textarea aria-label="Pedido para o GPT" placeholder="Ex.: deixe o vídeo no formato quadrado"
           value={prompt} onChange={event=>setPrompt(event.target.value)} maxLength={1200} required/>
-        <button className="send" disabled={busy || !prompt.trim()} aria-label="Pedir proposta ao GPT">↑</button>
+        <button className="send" disabled={busy || !prompt.trim()} aria-label="Pedir proposta ao GPT"><ArrowUp size={17} aria-hidden="true"/></button>
       </div>
       <small role="status">{busy?'Aguardando proposta…':'GPT · consultas usam a cota da API OpenAI'}</small>
     </form>

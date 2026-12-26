@@ -3,7 +3,7 @@ import {useRef,useState} from 'react'
 export default function WorkspaceDivider({index,label,layout}) {
   const gesture=useRef(null)
   const [dragging,setDragging]=useState(false)
-  const horizontal=index===3
+  const horizontal=index===2
   const value=layout.accessibleValue(index)
 
   function position(event) {

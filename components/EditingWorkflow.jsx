@@ -1,3 +1,4 @@
+import {Captions,Scissors,PanelsTopLeft} from 'lucide-react'
 import {useEffect,useRef,useState} from 'react'
 import {languages,skills} from '../lib/editing-skills.mjs'
 import {runEditingSkill} from '../lib/run-editing-skill.mjs'
@@ -6,9 +7,9 @@ import {subtitleTimecode} from '../lib/subtitles.mjs'
 
 export function WorkflowShortcuts({openWorkflow}) {
   return <div className="chips workflow-shortcuts">
-    <button type="button" onClick={()=>openWorkflow('montage')}>Montagem inicial</button>
-    <button type="button" onClick={()=>openWorkflow('captions')}>Adicionar legenda</button>
-    <button type="button" onClick={()=>openWorkflow('templates')}>Modelos de montagem</button>
+    <button type="button" onClick={()=>openWorkflow('montage')}><Scissors size={15} aria-hidden="true"/>Montagem inicial</button>
+    <button type="button" onClick={()=>openWorkflow('captions')}><Captions size={15} aria-hidden="true"/>Adicionar legenda</button>
+    <button type="button" onClick={()=>openWorkflow('templates')}><PanelsTopLeft size={15} aria-hidden="true"/>Modelos de montagem</button>
   </div>
 }
 

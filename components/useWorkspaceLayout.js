@@ -25,7 +25,7 @@ export function useWorkspaceLayout() {
   function measure(index) {
     const element=app.current
     const height=element.clientHeight
-    if (index===3) {
+    if (index===2) {
       return {height,value:element.querySelector('.timeline').offsetHeight}
     }
     const widths=getComputedStyle(element).gridTemplateColumns.split(/\s+/).map(parseFloat)
@@ -33,9 +33,9 @@ export function useWorkspaceLayout() {
   }
 
   function resize(index,base,delta,save=false) {
-    if (index===3) {
+    if (index===2) {
       update({...current.current,timeline:timelineHeight(base.value-delta,base.height)},save)
-    } else if (base.widths.length===4 && base.width>0) {
+    } else if (base.widths.length===paneMinimums.length && base.width>0) {
       update({...current.current,ratios:dragPane(base.widths,index,delta).map(width=>width/base.width)},save)
     }
   }
@@ -47,13 +47,11 @@ export function useWorkspaceLayout() {
   if (size.height>0 && layout.timeline) style['--workspace-timeline']=timeline+'px'
 
   function accessibleValue(index) {
-    if (index===3) return {min:timelineMinimum,max:timelineHeight(Infinity,size.height),now:timeline}
-    const compact=size.width<=1250
-    const first=compact?175:205
-    const third=compact?240:272
-    const space=Math.max(compact?545:580,size.width-first-third)
-    const second=Math.max(compact?230:260,space/(compact?2.25:2.3))
-    const columns=widths || [first,second,third,space-second]
+    if (index===2) return {min:timelineMinimum,max:timelineHeight(Infinity,size.height),now:timeline}
+    const first=Math.max(180,Math.min(256,size.width*0.18))
+    const space=Math.max(620,size.width-first)
+    const center=Math.max(300,space/2.15)
+    const columns=widths || [first,center,space-center]
     return {min:paneMinimums[index],max:Math.round(columns[index]+columns[index+1]-paneMinimums[index+1]),
       now:Math.round(columns[index])}
   }

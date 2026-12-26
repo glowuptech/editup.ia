@@ -1,6 +1,6 @@
 # EditUp.IA — base do MVP
 
-Editor de vídeo assistido por IA, com orientação para vídeos verticais, horizontais e longos. Base Next.js/React para iniciar no Codex. O layout preserva o protótipo aprovado: biblioteca à esquerda, chat e propriedades/código no meio, preview na direita ocupando toda a altura e timeline compacta somente sob as colunas à esquerda.
+Editor de vídeo assistido por IA, com orientação para vídeos verticais, horizontais e longos. Base Next.js/React para iniciar no Codex. No desktop, o espaço de edição tem a biblioteca à esquerda, abas para Copiloto, Ajustes e Código no centro, monitor à direita e timeline abaixo da biblioteca e das ferramentas. Dê duplo clique em um clipe para abrir seus ajustes.
 ![Editor do EditUp.IA ao iniciar um projeto vazio](docs/EditUp-IA.png)
 
 
@@ -223,8 +223,7 @@ efeitos e áudio independente ainda ficam na prévia e nas versões do projeto.
 
 ## Redimensionar o espaço de edição
 
-No desktop, arraste as divisórias entre biblioteca, copiloto, ajustes manuais e
-monitor. Arraste a borda superior da timeline para ajustar a altura. As medidas
+No desktop, arraste as divisórias entre biblioteca, ferramentas e monitor. Arraste a borda superior da timeline para ajustar a altura. As medidas
 ficam salvas no navegador. Você também pode focar uma divisória com Tab e usar
 as setas, com Shift para passos maiores. Duplo clique ou Home restaura as
 dimensões padrão. Em telas estreitas, o editor mantém o layout responsivo.
