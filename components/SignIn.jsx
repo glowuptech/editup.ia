@@ -9,7 +9,7 @@ export default function SignIn({client,run,busy}) {
         if (error) throw error
       })
     }}>
-      <p>Entre com sua conta existente do Supabase deste projeto.</p>
+      <p>O Supabase do projeto está conectado. Entre com sua conta EditUp.IA para acessar espaços e versões privadas.</p>
       <input name="email" type="email" required autoComplete="username" aria-label="E-mail" placeholder="E-mail"/>
       <input name="password" type="password" required autoComplete="current-password" aria-label="Senha" placeholder="Senha"/>
       <button className="btn primary" disabled={busy}>Entrar</button>

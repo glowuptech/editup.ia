@@ -10,7 +10,7 @@ import {browserIntegration} from '../lib/browser-integrations-client.mjs'
 import SignIn from './SignIn'
 
 const services = {
-  supabase:['Supabase','Conta, espaços e versões privadas',Database,'https://supabase.com/dashboard'],
+  supabase:['Supabase','Autenticação, espaços e versões privadas',Database,'https://supabase.com/dashboard'],
   dropbox:['Dropbox','Pastas de mídia e importação',Boxes,'https://www.dropbox.com/developers/apps'],
   blob:['Vercel Blob','Armazenamento privado de originais',Cloud,'https://vercel.com/dashboard/stores'],
   openai:['OpenAI','Acesso aos modelos de IA',BrainCircuit,'https://platform.openai.com/api-keys']
@@ -21,7 +21,7 @@ const fields={
   openai:[['key','Chave de API do projeto']],
   reports:[['project','ID do projeto OpenAI'],['key','Chave de administração da organização']]
 }
-const labels={ok:'Verificada',error:'Falha',pending:'Conectar',ready:'Configurada',missing:'Configurar',wait:'Verificando',locked:'Restrita'}
+const labels={ok:'Verificada',error:'Falha',pending:'Conectar',ready:'Configurada',connected:'Projeto conectado',missing:'Configurar',wait:'Verificando',locked:'Restrita'}
 const money = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'USD'})
 const count = new Intl.NumberFormat('pt-BR')
 
@@ -184,7 +184,7 @@ function Panel({client,user,openCloud,onWarning}) {
   },[])
 
   function status(id,config=info,personal=browserStatus) {
-    if (id==='supabase') return client ? user?'ready':'pending' : 'missing'
+    if (id==='supabase') return client ? user?'ready':'connected' : 'missing'
     if (id==='dropbox' || id==='openai') return personal?.[id]?'ready':'missing'
     if (!user || !config) return 'pending'
     if (!config.blobAllowed) return 'locked'
@@ -249,7 +249,7 @@ function Panel({client,user,openCloud,onWarning}) {
               {check && <p className={'result '+state}>{check.message} <small>{check.time}</small></p>}
               {id==='dropbox' || id==='openai' ? <BrowserCredentials id={id} status={browserStatus} busy={busy}
                 verify={()=>run(()=>verify(id))} update={(action,fields)=>updateBrowser(id,action,fields)}/> :
-                id==='supabase' ? !client ? <p>Defina <code>NEXT_PUBLIC_SUPABASE_URL</code> e <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> na Vercel e gere um novo deploy para ativar o login.</p> :
+                id==='supabase' ? !client ? <p>Defina <code>NEXT_PUBLIC_SUPABASE_URL</code> e uma chave pública (<code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> ou <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>) nas variáveis do projeto e gere um novo deploy para ativar o login.</p> :
                 user ? <div className="settings-actions">
                   <button className="btn" disabled={busy} onClick={()=>run(()=>verify(id))}>Verificar conexão</button>
                   <button className="btn" disabled={busy} onClick={openCloud}>Gerenciar espaços</button>

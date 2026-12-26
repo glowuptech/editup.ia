@@ -21,7 +21,7 @@ test('GPT proposals leave the timeline untouched until applied and preserve the 
 test('GPT verifies access and accepts only a structured action',async t=>{
   const env={
     NEXT_PUBLIC_SUPABASE_URL:'https://supabase.invalid',
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',
+    NEXT_PUBLIC_SUPABASE_ANON_KEY:'sb_anon_test',
     EDITUP_ADMIN_USER_IDS:'admin',
     OPENAI_API_KEY:'sk-test',
     EDITUP_SETTINGS_ENCRYPTION_KEY:''
@@ -38,6 +38,7 @@ test('GPT verifies access and accepts only a structured action',async t=>{
   let proposed={action:'square'}
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     if (String(url).startsWith(env.NEXT_PUBLIC_SUPABASE_URL)) {
+      assert.equal(new Headers(options.headers).get('apikey'),env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
       return Response.json({id:new Headers(options.headers).get('authorization').endsWith('admin')?'admin':'other'})
     }
     assert.equal(String(url),'https://api.openai.com/v1/responses')

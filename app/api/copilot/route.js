@@ -21,7 +21,7 @@ export async function POST(request) {
     let apiKey=personal?.key
     if (!apiKey) {
       const url=process.env.NEXT_PUBLIC_SUPABASE_URL
-      const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+      const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
       if (!url || !key) return reply({error:'Cadastre sua chave OpenAI na engrenagem.'},503)
       const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}})
       const {data:{user},error}=await client.auth.getUser(token)

@@ -18,7 +18,7 @@ export async function POST(request) {
   const jwt=request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]
   if (!jwt) return json({error:'Entre para continuar.'},401)
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!url || !key) return json({error:'Configure o Supabase no servidor.'},503)
   const parsed=operation.safeParse(await request.json().catch(()=>null))
   if (!parsed.success) return json({error:'Operação inválida.'},400)

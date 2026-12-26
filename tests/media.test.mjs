@@ -20,7 +20,7 @@ test('user JWT, space ownership and private store checks precede file access',as
   const env = {
     BLOB_READ_WRITE_TOKEN:'vercel_blob_rw_test_placeholder',
     NEXT_PUBLIC_SUPABASE_URL:'https://supabase.invalid',
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',
+    NEXT_PUBLIC_SUPABASE_ANON_KEY:'eyJtest_anon_key',
     EDITUP_BLOB_USER_IDS:owner,EDITUP_BLOB_MAX_BYTES:String(defaultLimit)
   }
   for (const [key,value] of Object.entries(env)) {
