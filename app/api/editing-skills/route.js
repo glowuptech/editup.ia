@@ -8,20 +8,21 @@ const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Contro
 const text=z.string().trim().min(1).max(1000)
 const id=z.int().nonnegative().max(10000)
 const segment=z.object({id,text})
-const removals=z.object({cuts:z.array(z.object({id,keepId:id,reason:z.string().min(1).max(180)})).max(100)})
+const removals=z.object({cuts:z.array(z.object({pairId:id,removeId:id,reason:z.string().min(1).max(180)})).max(100)})
 const translations=z.object({segments:z.array(segment).max(40)})
 const voiced=z.object({start:z.number().nonnegative().max(60),end:z.number().positive().max(60),text})
 const input=z.discriminatedUnion('action',[
-  z.object({action:z.literal('selectTakes'),segments:z.array(segment.extend({
-    start:z.number().nonnegative(),end:z.number().positive()
-  })).min(1).max(400)}),
+  z.object({action:z.literal('decideRetakes'),pairs:z.array(z.object({
+    id,first:segment,second:segment,replaceable:z.array(id).min(1).max(2),
+    before:z.string().max(180).optional(),between:z.string().max(250),after:z.string().max(180).optional()
+  })).min(1).max(20)}),
   z.object({action:z.literal('translate'),language:z.enum(['pt','en','es','fr']),segments:z.array(segment).min(1).max(40)})
 ])
 const idSchema={type:'integer'}
 const stringSchema={type:'string'}
 const fields=(properties)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false})
 const list=(items)=>({type:'array',items})
-const cutSchema=fields({cuts:list(fields({id:idSchema,keepId:idSchema,reason:stringSchema}))})
+const cutSchema=fields({cuts:list(fields({pairId:idSchema,removeId:idSchema,reason:stringSchema}))})
 const translatedSchema=fields({segments:list(fields({id:idSchema,text:stringSchema}))})
 
 async function ask(key,path,params) {
@@ -39,7 +40,9 @@ export async function POST(request) {
     const key=await openAIKey(request)
     if (request.headers.get('content-type')?.startsWith('multipart/form-data')) {
       if (Number(request.headers.get('content-length'))>2100000) return reply({error:'Trecho de áudio acima do limite.'},413)
-      const file=(await request.formData()).get('audio')
+      const incoming=await request.formData()
+      const file=incoming.get('audio')
+      const precision=incoming.get('precision')
       if (!(file instanceof File) || file.type!=='audio/wav' || file.size<44 || file.size>2000000) {
         return reply({error:'Envie um trecho WAV válido.'},400)
       }
@@ -48,25 +51,28 @@ export async function POST(request) {
       form.set('model','whisper-1')
       form.set('response_format','verbose_json')
       form.append('timestamp_granularities[]','segment')
+      const precise=precision==='word'
+      if(precise)form.append('timestamp_granularities[]','word')
       const result=await ask(key,'audio/transcriptions',{body:form})
       const raw=z.array(z.object({start:z.number(),end:z.number(),text:z.string(),no_speech_prob:z.number().optional()})).max(400)
         .parse(result.segments)
       const segments=raw.filter(item=>item.text.trim() && !(item.no_speech_prob>0.75))
         .map(({start,end,text})=>({start:Math.max(0,start),end,text:text.trim()}))
         .filter(item=>item.end>item.start)
-      return reply({segments:z.array(voiced).parse(segments)})
+      const words=precise?z.array(voiced.omit({text:true}).extend({word:text})).max(3000).parse(result.words ?? []):undefined
+      return reply({segments:z.array(voiced).parse(segments),words})
     }
 
     const body=input.safeParse(await request.json().catch(()=>null))
     if (!body.success) return reply({error:'Dados da etapa inválidos ou acima do limite.'},400)
-    const {action,segments}=body.data
+    const {action}=body.data
     const translate=action==='translate'
     const result=await ask(key,'responses',{
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
         model:process.env.EDITUP_OPENAI_MODEL||'gpt-4.1-mini',
         instructions:specialistPrompts[action],
-        input:JSON.stringify({segments,...(translate?{language:languages[body.data.language]}:{})}),
+        input:JSON.stringify(translate?{segments:body.data.segments,language:languages[body.data.language]}:{pairs:body.data.pairs}),
         store:false,max_output_tokens:5000,
         text:{format:{type:'json_schema',name:action,strict:true,schema:translate?translatedSchema:cutSchema}}
       })

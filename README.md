@@ -236,10 +236,13 @@ chat também abrem a etapa correspondente. A classificação, a análise de toma
 e a tradução têm instruções e formatos de saída próprios. Os especialistas
 retornam dados, e o editor valida e aplica as operações na timeline.
 
-- **Montagem inicial** analisa o áudio e a transcrição para sugerir pausas de
-  baixo volume, falsas partidas e frases repetidas. A revisão mostra o que sai
-  e a versão sugerida para manter. A comparação de tomadas usa o texto, sem
-  avaliar expressão, performance vocal ou qualidade visual.
+- **Montagem inicial** roda dentro do Copiloto, com progresso em segundos
+  transcritos. Selecione um clipe ou a sequência inteira. A etapa usa a energia
+  do áudio e timestamps de palavras para sugerir pausas sem remover fala
+  detectada. O GPT revisa pares de retomadas com início repetido e avalia o
+  contexto. Complementos curtos e continuações ficam protegidos.
+  Use a régua para selecionar um corte e comparar o original com a emenda
+  no monitor. Desmarque os cortes indesejados e aplique quando estiver pronto.
 - **Adicionar legenda** cria blocos sincronizados. Detecta o idioma original ou
   traduz para português, inglês, espanhol ou francês, preservando os tempos.
 - **Modelos de montagem** incluem Reel de fala, Entrevista limpa e Aula
@@ -250,8 +253,10 @@ Escolha uma faixa de fala se houver áudio sobreposto. Cada análise aceita até
 10 minutos de fala em até 40 clipes. O navegador extrai trechos WAV mono de até
 45 segundos e envia somente esses trechos à OpenAI. A transcrição usa
 `whisper-1`; a comparação e a tradução usam o modelo do copiloto. Para análise
-segura de pausas, a etapa preserva janelas de baixo volume dentro de frases já
-transcritas. Respirações audíveis e retomadas ambíguas podem requerer edição manual.
+de pausas, a etapa mantém margem antes e depois das palavras, mesmo dentro de
+frases longas. A escolha entre tomadas usa a fala transcrita e não mede
+qualidade visual. Respirações audíveis e retomadas sem repetição textual
+podem exigir edição manual.
 
 Os cortes aceitos fecham os intervalos em todas as faixas. Faixas bloqueadas
 impedem ajustes que as afetem. Legendas existentes são preservadas, e a

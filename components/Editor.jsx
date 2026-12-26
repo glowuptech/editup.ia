@@ -9,6 +9,8 @@ import Copilot from './Copilot';
 import SubtitleImport from './SubtitleImport';
 import ReferenceVideo from './ReferenceVideo';
 import TimelineMedia from './TimelineMedia';
+import MontageWorkspace from './MontageWorkspace';
+import {reviewPosition} from '../lib/montage-analysis.mjs';
 import EditingWorkflow,{WorkflowShortcuts} from './EditingWorkflow';
 import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs';
 import StudioTabs,{StudioPanel} from './StudioTabs';
@@ -80,9 +82,24 @@ export default function Editor(){
  }
  const [referenceOpen,setReferenceOpen]=useState(false)
  const [workflow,setWorkflow]=useState(null)
+ const reviewWindow=useRef(null)
+ function playReview(start,end,cuts=[]) {
+   reviewWindow.current=start===undefined?null:{end,cuts}
+   if(start===undefined){setPlaying(false);return}
+   const next=reviewPosition(start,0,reviewWindow.current,total)
+   setAt(next.frame)
+   last.current=null
+   setPlaying(!next.done)
+ }
+ function closeWorkflow() {
+   playReview()
+   setWorkflow(null)
+ }
+
  function openWorkflow(id,language) {
    setPlaying(false)
-   setWorkflow({id,language})
+   if(id==='montage')setStudioTab('copilot')
+   setWorkflow({id,language,selection:clipTrack && ['video','audio'].includes(clipTrack.type)?clip:null})
  }
  function applyWorkflow(base,next,mapFrame) {
    if (projectRef.current!==base) return false
@@ -91,7 +108,7 @@ export default function Editor(){
    setProject(next)
    setAt(frame=>mapFrame(frame))
    setCc(true)
-   setWorkflow(null)
+   closeWorkflow()
    inform('Etapa aplicada. Use Desfazer para voltar à sequência anterior.')
    return true
  }
@@ -147,14 +164,35 @@ export default function Editor(){
    setGptMode(false)
    setStudioTab('copilot')
    setSubtitleDraft(null)
+   closeWorkflow()
    showProjects(false)
  }
  function reset(){
    if(confirm('Iniciar um projeto vazio? Alterações não salvas serão perdidas.'))
      openSession({project:createProject(false),assets:[],at:0,selected:null,installed},false)
  }
- function seek(f){if(empty)return;setAt(Math.max(0,Math.min(total-1,Math.round(f))))}
- useEffect(()=>{if(!playing)return;let token;last.current=null;let frac=0;const tick=(now)=>{if(last.current!==null){frac+=Math.min(100,now-last.current)*FPS/1000;const step=Math.floor(frac);frac-=step;if(step)setAt(f=>{if(f+step>=total){setPlaying(false);return total-1}return f+step})}last.current=now;token=requestAnimationFrame(tick)};token=requestAnimationFrame(tick);return()=>cancelAnimationFrame(token)},[playing,total]);
+ function seek(f){reviewWindow.current=null;if(empty)return;setAt(Math.max(0,Math.min(total-1,Math.round(f))))}
+ useEffect(()=>{
+   if(!playing)return
+   let token,fraction=0
+   last.current=null
+   const tick=now=>{
+     if(last.current!==null){
+       fraction+=Math.min(100,now-last.current)*FPS/1000
+       const step=Math.floor(fraction)
+       fraction-=step
+       if(step)setAt(frame=>{
+         const next=reviewPosition(frame,step,reviewWindow.current,total)
+         if(next.done){reviewWindow.current=null;setPlaying(false)}
+         return next.frame
+       })
+     }
+     last.current=now
+     token=requestAnimationFrame(tick)
+   }
+   token=requestAnimationFrame(tick)
+   return()=>cancelAnimationFrame(token)
+ },[playing,total]);
  useEffect(()=>{if(empty)setPlaying(false);setAt(f=>empty?0:Math.min(f,total-1))},[total,empty]);
  async function addAsset(asset) {
    const track=insertionTrack(asset.kind==='audio'?'audio':'video').id
@@ -250,7 +288,7 @@ export default function Editor(){
      inform(label+'.')
    }}/>}
  {referenceOpen&&<ReferenceVideo onClose={()=>setReferenceOpen(false)}/>}
- {workflow&&<EditingWorkflow initial={workflow} {...{project,assets}} onClose={()=>setWorkflow(null)} onApply={applyWorkflow}/>}
+ {workflow&&workflow.id!=='montage'&&<EditingWorkflow initial={workflow} {...{project,assets}} onClose={closeWorkflow} onApply={applyWorkflow}/>}
  {settingsOpen&&<SettingsDialog onClose={()=>setSettingsOpen(false)} onWarning={setWarning}
    openCloud={()=>{setSettingsOpen(false);openProjects(true)}}/>}
  <main className="workspace">
@@ -274,12 +312,15 @@ export default function Editor(){
  </div>}{tab==='motion'&&<button className="btn add-lib" onClick={()=>{setPlaying(false);setReferenceOpen(true)}}>Vídeo → Template</button>}{(tab==='motion'||tab==='text')&&<button className="btn add-lib" onClick={()=>packInput.current.click()}><Plus size={14} aria-hidden="true"/>Instalar template JSON</button>}<input ref={packInput} hidden type="file" accept=".json,application/json" onChange={async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{if(f.size>1024*1024)throw Error('Pacote maior que 1 MB.');const list=readTemplatePack(JSON.parse(await f.text()));setInstalled(old=>[...old,...list.filter(t=>![...templates,...captions,...old].some(x=>x.id===t.id))]);setTab('motion');inform('Pacote declarativo instalado nesta sessão.')}catch(err){inform(err.message)}}}/></div>}<div className="library-bottom"><span className="avatar" aria-hidden="true">▤</span><div><strong style={{color:'#e6ebf1'}}>Arquivos locais</strong><br/><small>{assets.length} {assets.length===1?"arquivo":"arquivos"} na biblioteca</small></div></div></section>
  <StudioTabs active={studioTab} onChange={setStudioTab}>
  <StudioPanel id="copilot" active={studioTab} className="assistant">
+   {workflow?.id==='montage'&&<MontageWorkspace {...{project,assets}} selection={workflow.selection} frame={at}
+     onClose={closeWorkflow} onApply={applyWorkflow} onPreview={playReview}/>}
+   <div className="studio-chat-content" hidden={workflow?.id==='montage'}>
    <div className="assistant-tabs">
 <button className={gptMode?'':'active'} aria-pressed={!gptMode} onClick={()=>setGptMode(false)}><MessageSquare size={14} aria-hidden="true"/>Chat local</button><button className={gptMode?'active':''} aria-pressed={gptMode} onClick={()=>{setPlaying(false);setGptMode(true)}}><Bot size={15} aria-hidden="true"/>GPT · OpenAI</button><button className="clear-chat" aria-label="Limpar chat" title="Limpar chat" onClick={()=>{setMessages([]);setGptMode(false)}}><RotateCcw size={14} aria-hidden="true"/></button></div>{gptMode?<Copilot {...{project,clip,at,commit,openWorkflow}} asset={assets.find(item=>item.id===clip?.assetId)} openSettings={()=>{setPlaying(false);setSettingsOpen(true)}}/>:<><div ref={msgbox} className="messages">{clip&&<div className="context"><Film size={13} aria-hidden="true"/> {project.aspect} · {clip.name}</div>}{!messages.length&&<div className="studio-chat-start">
    <span className="studio-glyph"><Sparkles size={25} aria-hidden="true"/></span>
    <h2>O que vamos editar?</h2>
    <p>Escolha uma etapa de edição abaixo ou descreva o ajuste que você precisa.</p>
- </div>}{messages.map((x,i)=><div key={i} className={'msg '+(x.role==='user'?'user':'assistant-msg')}><div className="sender">{x.role==='user'?'VOCÊ':'✦ EditUp.IA'}</div><div className="bubble">{x.text}</div></div>)}</div><div className="composer"><WorkflowShortcuts openWorkflow={openWorkflow}/><div className="chat-entry"><textarea value={chat} placeholder="O que você quer editar?" aria-label="Comando de edição" onChange={e=>setChat(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(chat)}}}/><button className="send" onClick={()=>send(chat)} aria-label="Enviar"><ArrowUp size={17} aria-hidden="true"/></button></div><small>Chat local · comandos e etapas</small></div></>}</StudioPanel>
+ </div>}{messages.map((x,i)=><div key={i} className={'msg '+(x.role==='user'?'user':'assistant-msg')}><div className="sender">{x.role==='user'?'VOCÊ':'✦ EditUp.IA'}</div><div className="bubble">{x.text}</div></div>)}</div><div className="composer"><WorkflowShortcuts openWorkflow={openWorkflow}/><div className="chat-entry"><textarea value={chat} placeholder="O que você quer editar?" aria-label="Comando de edição" onChange={e=>setChat(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(chat)}}}/><button className="send" onClick={()=>send(chat)} aria-label="Enviar"><ArrowUp size={17} aria-hidden="true"/></button></div><small>Chat local · comandos e etapas</small></div></>}</div></StudioPanel>
  <StudioPanel id="adjustments" active={studioTab} className="effects-panel"><div className="pane-head"><strong>Ajustes do clipe</strong><button aria-label="Restaurar ajustes do clipe" title="Restaurar ajustes" disabled={!clip} onClick={()=>commit({type:'props',id:clip.id,props:{text:'',scale:100,opacity:100,blur:0,posX:0,cropX:50,cropY:50,fit:'auto',color:'#3d7d62',easing:'ease-in-out',volume:100}})}><RotateCcw size={15} aria-hidden="true"/></button></div><div className="inspector"><h4>{clip?.name||'Nenhum clipe selecionado'}</h4>{clip?<><div className="effect-summary"><span className="kind">{project.tracks.find(t=>t.id===clip.track)?.name}</span><small>{format(clip.start).slice(3)} — {format(end(clip)).slice(3)}</small></div><div className="effect-group"><div className="effect-subtitle">Tempo</div><label>Faixa
    <select aria-label="Faixa do clipe" value={clip.track} onChange={e=>commit({type:'moveTrack',id:clip.id,track:e.target.value})}>
      {project.tracks.filter(track=>track.type===clipTrack?.type).map(track=><option key={track.id} value={track.id} disabled={track.lock}>{track.name}</option>)}
