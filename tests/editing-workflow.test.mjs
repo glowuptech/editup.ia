@@ -58,13 +58,14 @@ test('the speech endpoint requires access and returns timestamped segments witho
     assert.equal(new Headers(options.headers).get('authorization'),'Bearer sk-workflow-test')
     assert.equal(target,'https://api.openai.com/v1/audio/transcriptions')
     assert.equal(options.body.get('model'),'whisper-1')
-    return Response.json({segments:[{start:0.2,end:1.4,text:'Olá'}]})
+    return Response.json({segments:[{start:0.2,end:1.4,text:'Olá'}],words:[{start:0.2,end:1.4,word:'Olá'}]})
   })
   assert.equal((await POST(new Request(url,{method:'POST'}))).status,401)
   const form=new FormData()
+  form.set('precision','word')
   form.set('audio',createWave(new Float32Array(32000)),'sample.wav')
   const result=await POST(new Request(url,{method:'POST',headers:{Cookie:cookie,Origin:'https://editup.invalid'},body:form}))
-  assert.deepEqual(await result.json(),{segments:[{start:0.2,end:1.4,text:'Olá'}]})
+  assert.deepEqual(await result.json(),{segments:[{start:0.2,end:1.4,text:'Olá'}],words:[{start:0.2,end:1.4,word:'Olá'}]})
 })
 
 test('a clause continuation stays intact while a corroborated restart can be suggested',()=>{

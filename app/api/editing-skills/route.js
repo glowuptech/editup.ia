@@ -77,11 +77,13 @@ export async function POST(request) {
         text:{format:{type:'json_schema',name:action,strict:true,schema:translate?translatedSchema:cutSchema}}
       })
     })
-    const text=result.output?.find(item=>item.type==='message')?.content?.find(part=>part.type==='output_text')?.text
-    if (result.status!=='completed'||!text) throw Error('Relatório incompleto')
-    return reply((translate?translations:removals).parse(JSON.parse(text)))
+    const outputText=result.output?.find(item=>item.type==='message')?.content?.find(part=>part.type==='output_text')?.text
+    if (result.status!=='completed'||!outputText) throw Error('Relatório incompleto')
+    return reply((translate?translations:removals).parse(JSON.parse(outputText)))
   } catch(error) {
     if (error instanceof OpenAIAccessError) return reply({error:error.message},error.status)
+    if (error?.name==='TimeoutError' || error?.name==='AbortError') return reply({error:'A análise excedeu o tempo de resposta. Tente novamente.'},504)
+    if (error instanceof z.ZodError) return reply({error:'A OpenAI retornou tempos ou dados de fala inválidos. Tente analisar novamente.'},502)
     return reply({error:'Não foi possível concluir a análise de fala. Nenhuma edição foi aplicada.'},502)
   }
 }
