@@ -21,6 +21,7 @@ O protótipo visual está em `design/`. O blueprint completo v1.1 está em `docs
 - Importação local de mídia, inserção na sequência, seleção, reprodução, cursor, divisão, remoção, propriedades, undo, formatos 9:16, 16:9 e 1:1.
 - Chat com comandos locais e aba GPT para propostas de edição revisáveis.
 - Templates declarativos JSON com exemplo em `examples/`; não executa código de terceiros.
+- Biblioteca **Motions → Importar código + prompt**: escolha um arquivo Remotion (`.tsx`, `.jsx` ou `.js`), cole ou envie o prompt sugerido e acrescente uma imagem ou vídeo de prévia. O app guarda o código e uma imagem extraída da prévia na versão do projeto. Ao inserir na timeline, revise o texto principal ou peça ao GPT uma sugestão baseada no nome do projeto, nomes dos vídeos e legendas da sequência. O arquivo não é executado. O monitor mostra uma camada de texto editável, e o exportador MP4 atual não compõe motions. Salve uma versão do projeto para conservar o pacote. Arquivos JSON declarativos antigos (schemaVersion 1) seguem aceitos; schemaVersion 2 aceita `sourceCode`, `prompt` e `previewData` JPEG para cada motion.
 - Exportação do estado JSON; MP4 por FFmpeg para sequência contínua de cortes de vídeo local, com áudio vinculado, sem composição de overlays, efeitos ou mixagem independente. A rota valida os limites e rejeita recursos que não suporta.
 - Dropbox opcional com OAuth, uma pasta por espaço privado, navegação paginada e importação de cópias de mídia por revisão.
 

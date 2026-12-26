@@ -2,12 +2,26 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createProject,applyOperation} from '../lib/timeline.mjs'
 import {makeSnapshot,readSnapshot,relink} from '../lib/snapshot.mjs'
+import {readTemplatePack} from '../lib/templates.mjs'
 
 test('the initial sequence has no examples',()=>{
   const project = createProject()
   assert.deepEqual(project.clips,[])
   assert.equal(project.name,'Novo projeto')
   assert.equal(project.aspect,'16:9')
+})
+
+test('motion source, prompt and preview survive a project version without executing source',async()=>{
+  const raw={schemaVersion:2,templates:[{id:'motion-1',name:'Abertura',kind:'motion',text:'Sua história',seconds:4,
+    sourceCode:'export const Scene = () => <h1>Exemplo</h1>',prompt:'Troque o título pelo tema do vídeo',
+    previewData:'data:image/jpeg;base64,/9j/AA=='}]}
+  const [motion]=readTemplatePack(raw)
+  const saved=await makeSnapshot({project:createProject(),assets:[],installed:[motion],at:0,selected:null},'Motion')
+  assert.equal(readSnapshot(JSON.parse(JSON.stringify(saved))).installed[0].sourceCode,motion.sourceCode)
+  assert.equal(saved.installed[0].prompt,motion.prompt)
+  assert.equal(saved.installed[0].previewData,motion.previewData)
+  assert.throws(()=>readTemplatePack({...raw,templates:[{...raw.templates[0],previewData:'javascript:alert(1)'}]}))
+  assert.throws(()=>readTemplatePack({...raw,templates:[{...raw.templates[0],sourceCode:''}]}))
 })
 
 test('restore only matching originals and reject invalid timeline data',async()=>{
