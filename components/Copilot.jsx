@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {cloudClient} from '../lib/cloud.mjs'
+import {requiresSpeechAnalysis,speechAnalysisMessage} from '../lib/assistant.mjs'
 import {proposalFor} from '../lib/copilot.mjs'
 import {focusPosition,sampleFocusFrames} from '../lib/reframe.mjs'
 import {applyOperation} from '../lib/timeline.mjs'
@@ -19,6 +20,10 @@ export default function Copilot({project,clip,asset,at,commit,openSettings}) {
   async function suggest(event) {
     event.preventDefault()
     if (!prompt.trim() || request.current) return
+    if (requiresSpeechAnalysis(prompt)) {
+      setResult({message:speechAnalysisMessage})
+      return
+    }
     const controller=new AbortController()
     request.current=controller
     setBusy(true)
