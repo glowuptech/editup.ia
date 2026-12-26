@@ -1,3 +1,4 @@
+import {integrationConfig} from '../../../lib/integrations.mjs'
 import {createClient} from '@supabase/supabase-js'
 import {BlobNotFoundError, head, issueSignedToken, presignUrl} from '@vercel/blob'
 import {generateClientTokenFromReadWriteToken} from '@vercel/blob/client'
@@ -15,11 +16,10 @@ const input = z.object({
 export async function POST(request) {
   const jwt = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]
   if (!jwt) return json({error:'Entre na sua conta para acessar a mídia.'},401)
-  const token = process.env.BLOB_READ_WRITE_TOKEN
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   const limit = Number(process.env.EDITUP_BLOB_MAX_BYTES || defaultLimit)
-  if (!token || !url || !key || !Number.isSafeInteger(limit) || limit<1 || limit>5e12) {
+  if (!url || !key || !Number.isSafeInteger(limit) || limit<1 || limit>5e12) {
     return json({error:'Configure o Vercel Blob privado e o Supabase no servidor.'},503)
   }
   const parsed = input.safeParse(await request.json().catch(()=>null))
@@ -40,6 +40,9 @@ export async function POST(request) {
       .eq('id',space).maybeSingle().throwOnError()
     if (!data) return json({error:'Espaço indisponível.'},403)
 
+    const {values} = await integrationConfig('blob')
+    const {token} = values.blob
+    if (!token) return json({error:'Configure o Vercel Blob privado em Configurações.'},503)
     // No client-supplied URLs, pathnames or filenames. Immutable per owner and workspace.
     const pathname = 'editup/'+user.id+'/'+space+'/'+digest+'.'+mediaTypes.get(type)
     let existing

@@ -96,3 +96,30 @@ Para reproduzir a validação, execute `npm ci`, `npm test`, `npm run build` e `
 ## Continuidade com v0
 
 Use a base Next.js existente. Para a próxima rodada visual, refine o diálogo de versões em components/Projects.jsx e os estilos em app/globals.css. Preserve os callbacks onOpen, onSaved e onClose, o acesso por teclado e os avisos de armazenamento. Mantenha a prévia à direita e a timeline abaixo dos painéis de edição. Preserve o comportamento de components/Editor.jsx e os contratos de lib/projects.mjs e lib/timeline.mjs. Valide os fluxos acima depois de integrar mudanças. Use dados de teste. Mantenha a rota de renderização restrita ao desenvolvimento local até implementar autenticação e isolamento.
+
+## Configurações de integrações
+
+Abra a engrenagem no editor e entre com sua conta Supabase. Em **Conexões**,
+você pode verificar o acesso ao Supabase e ao Vercel Blob e conectar uma pasta
+do Dropbox ao seu espaço. Administradores podem configurar e verificar a chave
+de API da OpenAI. O copiloto ainda usa os comandos locais.
+
+Para habilitar a edição de credenciais pelo painel:
+
+1. Aplique a migração `20261226033000_editup_integrations.sql` no Supabase.
+2. No ambiente do servidor na Vercel, configure `SUPABASE_SECRET_KEY` e inclua
+   os IDs de usuários do Supabase Auth em `EDITUP_ADMIN_USER_IDS`, separados
+   por vírgula.
+3. Defina `EDITUP_SETTINGS_ENCRYPTION_KEY` com uma chave permanente gerada por
+   `openssl rand -hex 32`. Use uma chave distinta por ambiente e guarde uma
+   cópia segura. Para instalações que compartilham o banco, defina também
+   `EDITUP_SETTINGS_SCOPE` com um identificador exclusivo por instalação.
+4. Faça um novo deploy e abra a engrenagem com uma conta administradora.
+   As credenciais salvas ali têm prioridade sobre as variáveis do servidor
+   e valem para todos os espaços da instalação.
+
+Em **Uso e cobrança**, configure a chave administrativa da organização e o ID
+do projeto OpenAI, ou defina `OPENAI_ADMIN_KEY` e `EDITUP_OPENAI_PROJECT_ID`
+no servidor. A consulta mostra tokens de completions e custos do mês em USD
+para esse projeto. O limite de aviso fica neste navegador e é avaliado quando
+você atualiza os dados. Faturas e pagamentos ficam nos portais dos provedores.

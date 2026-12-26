@@ -3,7 +3,7 @@ import {defaultLimit,formatSize} from '../lib/media.mjs'
 import {downloadFile} from '../lib/dropbox-download.mjs'
 import {cloudClient, cloudStore} from '../lib/cloud.mjs'
 
-async function request(client, space, action, fields={}, signal) {
+export async function request(client, space, action, fields={}, signal) {
   const {data:{session}} = await client.auth.getSession()
   if (!session) throw Error('Entre novamente em Projetos → Nuvem.')
   const response = await fetch('/api/dropbox',{
@@ -64,7 +64,7 @@ export default function Dropbox({onImport, openCloud, query}) {
   </section>
 }
 
-function Library({client,space,onImport,query}) {
+export function Library({client,space,onImport,query,onConnection}) {
   const [connected,setConnected] = useState(null)
   const [path,setPath] = useState('')
   const [url,setUrl] = useState('')
@@ -87,7 +87,11 @@ function Library({client,space,onImport,query}) {
     try {
       await action(api,active.signal)
     } catch (e) {
-      if (!active.signal.aborted) setError(e.message || 'Falha de conexão com o Dropbox.')
+      if (!active.signal.aborted) {
+        const message=e.message || 'Falha de conexão com o Dropbox.'
+        setError(message)
+        onConnection?.('error',message)
+      }
     } finally {
       if (controller.current===active) { setBusy(''); setProgress(null) }
     }
@@ -101,10 +105,11 @@ function Library({client,space,onImport,query}) {
 
   function check() {
     run('Verificando conexão…',async api=>{
-      const status = await api('status')
+      const status = await api(onConnection ? 'check' : 'status')
       setConnected(status.connected)
       setUrl('')
-      if (status.connected) await list(api,[])
+      if (onConnection) onConnection(status.connected?'ok':'pending',status.connected?'Pasta acessível · '+status.root:'Selecione uma pasta para conectar.')
+      else if (status.connected) await list(api,[])
       else setPage(null)
     })
   }
@@ -148,10 +153,11 @@ function Library({client,space,onImport,query}) {
       <button className="btn primary" disabled={!!busy || !path.trim()}>Conectar Dropbox</button>
     </form>)}
     {connected && <>
+      {onConnection ? <button className="btn" disabled={!!busy} onClick={check}>Verificar conexão</button> :
       <div className="dbx-actions">
         <button disabled={!!busy || !folders.length} onClick={()=>run('Abrindo…',api=>list(api,folders.slice(0,-1)))}>‹ Voltar</button>
         <button disabled={!!busy} onClick={()=>run('Atualizando…',api=>list(api,folders))}>Atualizar</button>
-      </div>
+      </div>}
       {page && <>
         <strong>{[page.root,...folders.map(f=>f.name)].join(' / ')}</strong>
         <p>Clique para importar uma cópia de até {formatSize(defaultLimit)}. Busque entre os itens carregados.</p>
@@ -167,6 +173,7 @@ function Library({client,space,onImport,query}) {
         if (!confirm('Desconectar a pasta deste espaço? As cópias importadas serão mantidas.')) return
         run('Desconectando…',async api=>{
           const result = await api('disconnect')
+          onConnection?.('pending','Pasta desconectada.')
           setConnected(false)
           setFolders([])
           setPage(null)
