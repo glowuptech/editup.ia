@@ -71,3 +71,15 @@
 .metrics>div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px}
 .metrics strong{margin:0;font-size:15px}
 }
+
+.subtitle-tools{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.subtitle-review{padding-inline-start:24px;margin:0 0 14px}
+.subtitle-review li{padding:6px 0;border-bottom:1px solid var(--border)}
+.subtitle-review p,.caption-overlay{white-space:pre-line;overflow-wrap:anywhere}
+.inspector textarea{width:100%;resize:vertical;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px}
+
+.reference-preview{display:block;width:100%;max-height:36vh;margin:12px 0;background:var(--bg)}
+.scene-map{margin-top:16px;border-top:1px solid var(--border);padding-top:12px}
+.scene-map .settings-actions{flex-wrap:wrap;align-items:end;margin-bottom:10px}
+.scene-annotations{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.scene-annotations textarea{width:100%;resize:vertical;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px}

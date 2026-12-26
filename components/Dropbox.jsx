@@ -1,5 +1,6 @@
 import {useEffect, useState, useRef} from 'react'
 import {defaultLimit,formatSize} from '../lib/media.mjs'
+import {browserIntegration} from '../lib/browser-integrations-client.mjs'
 import {downloadFile} from '../lib/dropbox-download.mjs'
 import {cloudClient, cloudStore} from '../lib/cloud.mjs'
 
@@ -17,7 +18,27 @@ export async function request(client, space, action, fields={}, signal) {
   return data
 }
 
-export default function Dropbox({onImport, openCloud, query}) {
+export default function Dropbox({onImport,openCloud,openSettings,query}) {
+  const [personal,setPersonal]=useState(null)
+  useEffect(()=>{
+    let active=true
+    function refresh() {
+      browserIntegration('status').then(data=>{if (active) setPersonal(data.dropbox)})
+        .catch(()=>{if (active) setPersonal(false)})
+    }
+    window.addEventListener('editup-dropbox-credentials',refresh)
+    refresh()
+    return ()=>{active=false;window.removeEventListener('editup-dropbox-credentials',refresh)}
+  },[])
+  if (personal===null) return <p className="library-list">Verificando Dropbox…</p>
+  if (personal) return <section className="library-list dropbox" aria-label="Dropbox">
+    <Library personal onImport={onImport} query={query}/>
+    <button className="btn" onClick={openSettings}>Configurar Dropbox</button>
+  </section>
+  return <CloudDropbox {...{onImport,openCloud,openSettings,query}}/>
+}
+
+function CloudDropbox({onImport,openCloud,openSettings,query}) {
   const [account,setAccount] = useState()
   const [spaces,setSpaces] = useState([])
   const [space,setSpace] = useState('')
@@ -25,7 +46,7 @@ export default function Dropbox({onImport, openCloud, query}) {
   useEffect(()=>{
     let client
     try { client = cloudClient() } catch { client = null }
-    if (!client) { setFailure('Configure o Supabase para conectar o Dropbox.'); return }
+    if (!client) { setFailure('Cadastre o Dropbox em Configurações para importar mídias.'); return }
     const {data:{subscription}} = client.auth.onAuthStateChange((_,session)=>{
       const id = session?.user.id
       setAccount(current => !id ? null : current?.id===id ? current : {client,id})
@@ -49,9 +70,10 @@ export default function Dropbox({onImport, openCloud, query}) {
   },[account])
 
   return <section className="library-list dropbox" aria-label="Dropbox">
-    {failure ? <p role="alert">{failure}</p> : account===undefined ? <p>Verificando sessão…</p> :
+    <button className="btn" onClick={openSettings}>Configurar Dropbox</button>
+    {failure ? <p role="status">{failure}</p> : account===undefined ? <p>Verificando sessão…</p> :
     !account || !space ? <>
-      <p>{account?'Crie um espaço privado para conectar uma pasta.':'Entre na sua conta do EditUp.IA para acessar uma pasta privada.'}</p>
+      <p>{account?'Crie um espaço privado para conectar uma pasta.':'Cadastre o Dropbox na engrenagem ou abra um vínculo antigo de um espaço na nuvem.'}</p>
       <button className="btn" onClick={openCloud}>Projetos → Nuvem</button>
     </> : <>
       <label>Espaço privado
@@ -64,7 +86,7 @@ export default function Dropbox({onImport, openCloud, query}) {
   </section>
 }
 
-export function Library({client,space,onImport,query,onConnection}) {
+export function Library({client,space,onImport,query,onConnection,personal=false}) {
   const [connected,setConnected] = useState(null)
   const [path,setPath] = useState('')
   const [url,setUrl] = useState('')
@@ -83,7 +105,8 @@ export function Library({client,space,onImport,query,onConnection}) {
     setBusy(label)
     setError('')
     setNotice('')
-    const api = (method, fields) => request(client,space,method,fields,active.signal)
+    const api = (method, fields) => personal
+      ? browserIntegration(method,fields,active.signal) : request(client,space,method,fields,active.signal)
     try {
       await action(api,active.signal)
     } catch (e) {
@@ -105,7 +128,7 @@ export function Library({client,space,onImport,query,onConnection}) {
 
   function check() {
     run('Verificando conexão…',async api=>{
-      const status = await api(onConnection ? 'check' : 'status')
+      const status = await api(onConnection || personal ? 'check' : 'status',personal?{provider:'dropbox'}:undefined)
       setConnected(status.connected)
       setUrl('')
       if (onConnection) onConnection(status.connected?'ok':'pending',status.connected?'Pasta acessível · '+status.root:'Selecione uma pasta para conectar.')
@@ -123,7 +146,7 @@ export function Library({client,space,onImport,query,onConnection}) {
       setProgress(0)
       const file = await downloadFile(api,entry,signal,r=>setProgress(Math.round(r*100)))
       setProgress(null)
-      await onImport(file,{provider:'dropbox',id:entry.id,rev:entry.rev,space})
+      await onImport(file,personal?undefined:{provider:'dropbox',id:entry.id,rev:entry.rev,space})
     })
   }
 
@@ -169,7 +192,7 @@ export function Library({client,space,onImport,query,onConnection}) {
         </button>)}
         {page.cursor && <button className="btn" disabled={!!busy} onClick={()=>run('Carregando…',api=>list(api,folders,page.cursor))}>Carregar mais</button>}
       </>}
-      <button className="dbx-disconnect" disabled={!!busy} onClick={()=>{
+      {!personal && <button className="dbx-disconnect" disabled={!!busy} onClick={()=>{
         if (!confirm('Desconectar a pasta deste espaço? As cópias importadas serão mantidas.')) return
         run('Desconectando…',async api=>{
           const result = await api('disconnect')
@@ -180,7 +203,7 @@ export function Library({client,space,onImport,query,onConnection}) {
           setPath('')
           if (!result.revoked) setNotice('Vínculo removido. Confira a revogação em Aplicativos conectados no Dropbox.')
         })
-      }}>Desconectar</button>
+      }}>Desconectar</button>}
     </>}
   </>
 }

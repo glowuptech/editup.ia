@@ -99,10 +99,10 @@ Use a base Next.js existente. Para a próxima rodada visual, refine o diálogo d
 
 ## Configurações de integrações
 
-Abra a engrenagem no editor e entre com sua conta Supabase. Em **Conexões**,
-você pode verificar o acesso ao Supabase e ao Vercel Blob e conectar uma pasta
-do Dropbox ao seu espaço. Administradores podem configurar e verificar a chave
-de API da OpenAI e usar a aba GPT do copiloto.
+Abra a engrenagem no editor. Em **Conexões**, cadastre OpenAI e Dropbox seguindo
+a seção de credenciais sem login abaixo. Entre no Supabase para verificar as
+integrações de projetos na nuvem e Vercel Blob. Vínculos Dropbox por espaço
+criados anteriormente continuam acessíveis na biblioteca.
 
 Para habilitar a edição de credenciais pelo painel:
 
@@ -126,8 +126,9 @@ você atualiza os dados. Faturas e pagamentos ficam nos portais dos provedores.
 
 ## Propostas de edição com GPT
 
-Entre com uma conta de `EDITUP_ADMIN_USER_IDS` e configure a chave de API da
-OpenAI no painel ou via `OPENAI_API_KEY`. A aba **GPT** envia somente o texto
+Cadastre sua chave OpenAI na engrenagem. Instalações com uma chave compartilhada
+via `OPENAI_API_KEY` ainda podem usá-la com as contas de `EDITUP_ADMIN_USER_IDS`.
+A aba **GPT** envia somente o texto
 digitado à API. Pedidos podem gerar uma proposta de proporção, divisão no cursor
 ou remoção da seleção. Revise a ação e clique em **Aplicar proposta**. Use
 **Desfazer** para reverter. A divisão usa a posição do cursor no momento do
@@ -136,3 +137,60 @@ pedido. Se a seleção ou a timeline mudar, gere outra proposta.
 O modelo inicial é `gpt-4.1-mini`. Use `EDITUP_OPENAI_MODEL` para selecionar
 outro modelo com suporte a saídas estruturadas na API Responses. As consultas
 usam a cota do projeto OpenAI. Este fluxo ainda não analisa áudio ou vídeo.
+
+## Legendas SRT e WebVTT
+
+Na biblioteca, abra **Texto → Importar SRT** para revisar e inserir legendas
+UTF-8 nos horários da sequência. A faixa de legendas precisa estar desbloqueada
+e os trechos não podem se sobrepor. O editor arredonda os horários para os
+frames da timeline e permite desfazer a importação inteira de uma vez.
+
+Selecione uma legenda na timeline para editar o texto em **Ajustes manuais**.
+Use **Baixar SRT** ou **Baixar VTT** na aba **Texto** para salvar a faixa em
+um arquivo separado. Essa etapa usa arquivos de legenda existentes. A geração
+por transcrição e a composição no MP4 ainda não estão disponíveis.
+
+## Vídeo → Template
+
+Abra **Biblioteca → Motions → Vídeo → Template** e selecione um vídeo compatível
+com o navegador. Informe o início do trecho e analise até 60 segundos por vez.
+Use **Ver cena** para conferir cada trecho. A leitura local amostra quatro quadros
+por segundo e usa mudanças bruscas como sugestões de corte. Ajuste o quadro
+inicial, use o cursor do vídeo para adicionar cortes ou una cenas vizinhas.
+Anote textos, movimentos, transições e eventos sonoros manualmente.
+
+Use **Baixar mapa JSON** para guardar o trabalho. Para retomar, selecione o
+mesmo vídeo e use **Abrir mapa JSON**. O arquivo contém tempos e anotações.
+O vídeo original fica separado e precisa ser mantido por você.
+
+Ordem de implementação:
+
+1. Análise local e revisão de possíveis cortes (disponível).
+2. Mapa editável das cenas com correção dos cortes, títulos, sobreposições e
+   marcação de transições e eventos sonoros (disponível).
+3. Geração de composição Remotion a partir de operações e componentes validados.
+   Adaptação de textos e tempos ao contexto da edição.
+4. Renderização de prévia, comparação com a referência e publicação no catálogo,
+   com exportação do código e mapeamento das mídias substituíveis.
+
+Valide o fluxo com motion puro, selfie com overlays e comercial com montagem.
+Confira os pontos de corte, a legibilidade, o encaixe dos textos e a sincronização
+antes de aprovar a prévia. Para sonorização, use efeitos originais ou licenciados.
+
+### OpenAI e Dropbox sem login
+
+Na Vercel, defina a variável privada `EDITUP_BROWSER_INTEGRATIONS_KEY` com uma
+chave gerada por `openssl rand -hex 32` e faça um novo deploy. A instalação pode
+reutilizar `EDITUP_SETTINGS_ENCRYPTION_KEY` quando a nova variável estiver vazia.
+Em **Configurações → Conexões**, cadastre a chave de API OpenAI para usar o GPT,
+ou um token Dropbox e o caminho da pasta para importar mídias na biblioteca.
+
+Para o token Dropbox, use um app com `account_info.read`,
+`files.metadata.read` e `files.content.read`. O token pode expirar e deve ser
+substituído pelo painel. A conexão local usa cookies HttpOnly criptografados,
+com duração de até 30 dias, e vale apenas para este navegador e domínio.
+Em um navegador compartilhado, remova as credenciais pelo painel ao terminar.
+A remoção apaga o cookie e a revogação definitiva pode ser feita no provedor.
+
+Supabase continua disponível para versões na nuvem, vínculos Dropbox antigos
+por espaço, Vercel Blob e relatórios administrativos de cobrança.
