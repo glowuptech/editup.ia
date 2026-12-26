@@ -128,15 +128,24 @@ você atualiza os dados. Faturas e pagamentos ficam nos portais dos provedores.
 
 Cadastre sua chave OpenAI na engrenagem. Instalações com uma chave compartilhada
 via `OPENAI_API_KEY` ainda podem usá-la com as contas de `EDITUP_ADMIN_USER_IDS`.
-A aba **GPT** envia somente o texto
-digitado à API. Pedidos podem gerar uma proposta de proporção, divisão no cursor
-ou remoção da seleção. Revise a ação e clique em **Aplicar proposta**. Use
-**Desfazer** para reverter. A divisão usa a posição do cursor no momento do
-pedido. Se a seleção ou a timeline mudar, gere outra proposta.
+A aba **GPT** pode propor mudança de proporção, divisão no cursor ou remoção da
+seleção. Revise a ação e clique em **Aplicar proposta**. Use **Desfazer** para
+reverter. A divisão usa a posição do cursor no momento do pedido. Se a seleção
+ou a timeline mudar, gere outra proposta.
+
+Ao mudar a proporção, vídeos e imagens preenchem o quadro por padrão.
+Em **Ajustes manuais → Enquadramento**, use **Mostrar inteiro** para manter
+as bordas ou ajuste os controles de recorte horizontal e vertical.
+Se pedir uma mudança de proporção pela aba **GPT** com um vídeo selecionado,
+o editor envia o texto do pedido e até três quadros reduzidos do clipe à OpenAI.
+Quando há um foco estável, a proposta inclui um recorte fixo para o clipe.
+Sem foco claro, o editor sugere o preenchimento e deixa o ajuste manual disponível.
+O MP4 local aplica o mesmo modo de preenchimento e a posição do recorte.
 
 O modelo inicial é `gpt-4.1-mini`. Use `EDITUP_OPENAI_MODEL` para selecionar
-outro modelo com suporte a saídas estruturadas na API Responses. As consultas
-usam a cota do projeto OpenAI. Este fluxo ainda não analisa áudio ou vídeo.
+outro modelo com suporte a imagens e saídas estruturadas na API Responses.
+As consultas usam a cota do projeto OpenAI. A análise não usa áudio e o foco
+não é rastreado quadro a quadro.
 
 ## Legendas SRT e WebVTT
 

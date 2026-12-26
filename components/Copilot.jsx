@@ -1,13 +1,14 @@
 import {useEffect,useRef,useState} from 'react'
 import {cloudClient} from '../lib/cloud.mjs'
 import {proposalFor} from '../lib/copilot.mjs'
+import {focusPosition,sampleFocusFrames} from '../lib/reframe.mjs'
 import {applyOperation} from '../lib/timeline.mjs'
 
 async function sessionForLegacyKey() {
   try {return await cloudClient()?.auth.getSession()} catch {return null}
 }
 
-export default function Copilot({project,clip,at,commit,openSettings}) {
+export default function Copilot({project,clip,asset,at,commit,openSettings}) {
   const [prompt,setPrompt]=useState('')
   const [result,setResult]=useState(null)
   const [busy,setBusy]=useState(false)
@@ -26,14 +27,33 @@ export default function Copilot({project,clip,at,commit,openSettings}) {
       const {data}=await sessionForLegacyKey() || {}
       const headers={'Content-Type':'application/json'}
       if (data?.session) headers.Authorization='Bearer '+data.session.access_token
-      const response=await fetch('/api/copilot',{
-        method:'POST',signal:controller.signal,
-        headers,
-        body:JSON.stringify({prompt})
-      })
-      const body=await response.json()
-      if (!response.ok) throw Error(body.error)
-      const proposal=proposalFor(body.action,clip,at)
+      async function ask(payload) {
+        const response=await fetch('/api/copilot',{
+          method:'POST',signal:controller.signal,headers,body:JSON.stringify(payload)
+        })
+        const body=await response.json()
+        if (!response.ok) throw Error(body.error)
+        return body
+      }
+      const body=await ask({prompt})
+      let proposal=proposalFor(body.action,clip,at)
+      if (proposal?.op.type==='aspect' && asset?.kind==='video' && asset.file && clip &&
+        !project.tracks.find(track=>track.id===clip.track)?.lock) {
+        try {
+          const {images,width,height}=await sampleFocusFrames(asset.file,clip,controller.signal)
+          const focus=await ask({focus:images})
+          if (focus.found) {
+            proposal={op:{type:'reframe',id:clip.id,value:proposal.op.value,
+              ...focusPosition(focus,width,height,proposal.op.value)},
+              label:'Alterar formato para '+proposal.op.value+' e enquadrar o foco estimado no clipe selecionado'}
+          } else {
+            proposal.label+=' · foco visual incerto, ajuste o recorte se precisar'
+          }
+        } catch (failure) {
+          if (controller.signal.aborted) throw failure
+          proposal.label+=' · análise de foco indisponível, ajuste o recorte se precisar'
+        }
+      }
       if (proposal) applyOperation(project,proposal.op)
       if (!controller.signal.aborted) setResult(proposal ? {proposal,project,selection:clip?.id} :
         {message:'Peça uma mudança de formato, uma divisão no cursor ou a remoção do clipe selecionado.'})
@@ -48,7 +68,7 @@ export default function Copilot({project,clip,at,commit,openSettings}) {
   return <>
     <div className="messages">
       <div className="context">{project.aspect} · {clip?.name || 'Sem seleção'}</div>
-      <p className="chat-hint">O GPT recebe o texto do pedido. Revise a proposta antes de aplicar.</p>
+      <p className="chat-hint">O GPT recebe o pedido e, para reenquadrar, até três quadros do clipe selecionado. Revise a proposta antes de aplicar.</p>
       <button type="button" className="btn" onClick={openSettings}>Configurar OpenAI</button>
       {result?.message && <p role={result.failed?'alert':'status'}>{result.message}</p>}
       {result?.proposal && <div className="msg assistant-msg">
