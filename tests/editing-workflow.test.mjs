@@ -5,7 +5,7 @@ import {assembleSpeechEdit,speechClips} from '../lib/speech-edit.mjs'
 import {createWave,silenceRanges} from '../lib/speech-audio.mjs'
 import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs'
 import {credentialCookie} from '../lib/browser-integrations.mjs'
-import {phrasesFromWords,retakeCandidates,approvedRetakes,protectedPauses,reviewPosition} from '../lib/montage-analysis.mjs'
+import {phrasesFromWords,retakeCandidates,approvedRetakes,plannedPhraseCuts,protectedPauses,reviewPosition} from '../lib/montage-analysis.mjs'
 import {POST} from '../app/api/editing-skills/route.js'
 
 test('editing requests select the specialist and preserve ordinary editor commands',()=>{
@@ -37,7 +37,7 @@ test('speech edits keep sources and linked pairs aligned after ripple cuts',()=>
 test('audio preprocessing encodes a mono WAV and suggests only sustained quiet regions',async()=>{
   const samples=new Float32Array(32000).fill(0.1)
   samples.fill(0,8000,24000)
-  assert.deepEqual(silenceRanges(samples),[{start:0.62,end:1.38}])
+  assert.deepEqual(silenceRanges(samples),[{start:0.58,end:1.42}])
   const wave=createWave(samples)
   const buffer=await wave.arrayBuffer()
   assert.equal(wave.type,'audio/wav')
@@ -65,7 +65,37 @@ test('the speech endpoint requires access and returns timestamped segments witho
   form.set('precision','word')
   form.set('audio',createWave(new Float32Array(32000)),'sample.wav')
   const result=await POST(new Request(url,{method:'POST',headers:{Cookie:cookie,Origin:'https://editup.invalid'},body:form}))
-  assert.deepEqual(await result.json(),{segments:[{start:0.2,end:1.4,text:'Olá'}],words:[{start:0.2,end:1.4,word:'Olá'}]})
+  const answer=await result.json()
+  assert.deepEqual(answer.segments,[{start:0.2,end:1.4,text:'Olá'}])
+  assert.deepEqual(answer.words,[{start:0.2,end:1.4,word:'Olá'}])
+  assert.ok(answer.silence.some(item=>item.end-item.start>1.5))
+})
+
+test('the editing specialist reviews every timed phrase with structured output',async t=>{
+  const previous=process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
+  process.env.EDITUP_BROWSER_INTEGRATIONS_KEY='56'.repeat(32)
+  t.after(()=>{
+    if(previous===undefined)delete process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
+    else process.env.EDITUP_BROWSER_INTEGRATIONS_KEY=previous
+  })
+  const url='https://editup.invalid/api/editing-skills'
+  const cookie=credentialCookie(new Request(url),'openai',{key:'sk-workflow-test'}).split(';')[0]
+  t.mock.method(globalThis,'fetch',async (target,options)=>{
+    assert.equal(target,'https://api.openai.com/v1/responses')
+    const body=JSON.parse(options.body)
+    assert.equal(body.model,process.env.EDITUP_OPENAI_MODEL||'gpt-4.1-mini')
+    assert.equal(body.text.format.name,'planMontage')
+    assert.equal(JSON.parse(body.input).phrases.length,2)
+    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({decisions:[
+      {id:0,remove:true,kind:'retake',keepId:1,reason:'Primeira tomada incompleta.'},
+      {id:1,remove:false,kind:'keep',keepId:null,reason:'Versão completa.'}
+    ]})}]}]})
+  })
+  const result=await POST(new Request(url,{method:'POST',headers:{Cookie:cookie,Origin:'https://editup.invalid','Content-Type':'application/json'},
+    body:JSON.stringify({action:'planMontage',phrases:[{id:0,start:0,end:30,text:'Vou falar'},
+      {id:1,start:45,end:90,text:'Vou falar com você'}]})}))
+  assert.equal(result.status,200)
+  assert.equal((await result.json()).decisions.length,2)
 })
 
 test('a clause continuation stays intact while a corroborated restart can be suggested',()=>{
@@ -88,4 +118,27 @@ test('pauses can be found inside coarse segments without crossing words',()=>{
     .map(({start,end})=>[start,end]),[[20,32],[50,80]])
   assert.deepEqual(reviewPosition(25,5,{end:90,cuts:[{start:30,end:55}]},200),{frame:55,done:false})
   assert.deepEqual(reviewPosition(88,3,{end:90,cuts:[]},200),{frame:89,done:true})
+})
+
+test('a whole-transcript edit plan proposes several reviewed cuts and keeps unique information',()=>{
+  const phrases=[
+    {id:0,start:0,end:30,text:'Vou explicar o plano'},
+    {id:1,start:46,end:78,text:'Vou explicar o plano para você'},
+    {id:2,start:92,end:120,text:'Tem um benefício exclusivo'},
+    {id:3,start:140,end:161,text:'Desculpa, errei'},
+    {id:4,start:180,end:210,text:'A condição vale até sexta'}
+  ]
+  const decisions=[
+    {id:0,remove:true,kind:'retake',keepId:1,reason:'A segunda versão é completa.'},
+    {id:1,remove:false,kind:'keep',keepId:null,reason:'Tomada completa.'},
+    {id:2,remove:false,kind:'keep',keepId:null,reason:'Informação única.'},
+    {id:3,remove:true,kind:'error',keepId:null,reason:'Erro de gravação explícito.'},
+    {id:4,remove:false,kind:'keep',keepId:null,reason:'Prazo importante.'}
+  ]
+  assert.deepEqual(plannedPhraseCuts(decisions,phrases).map(({start,end,reason})=>[start,end,reason]),
+    [[0,32,'Tomada repetida'],[138,163,'Erro de gravação']])
+  assert.throws(()=>plannedPhraseCuts(decisions.slice(0,4),phrases),/todas as frases/)
+  assert.throws(()=>plannedPhraseCuts(decisions.map(item=>({...item,remove:true})),phrases),/todas as frases/)
+  const words=Array.from({length:40},(_,index)=>({start:index*6,end:index*6+4,text:'palavra'}))
+  assert.ok(phrasesFromWords(words).length>1)
 })

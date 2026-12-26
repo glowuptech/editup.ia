@@ -245,6 +245,12 @@
 .montage-summary div,.montage-current{padding:8px;border:1px solid var(--border);background:var(--panel2);border-radius:8px}
 .montage-summary strong{font-size:17px;font-variant-numeric:tabular-nums}
 .montage-summary small{display:block;color:var(--muted);font-size:10px}
+.montage-plan{margin:0 0 10px;border:1px solid var(--border);border-radius:8px;background:#111726}
+.montage-plan summary{cursor:pointer;padding:9px 10px;color:#d8d7ff;font-size:12px;font-weight:650}
+.montage-plan ol{margin:0;padding:0 10px 10px;list-style:none;max-height:210px;overflow:auto}
+.montage-plan li{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-top:1px solid var(--border);font-size:11px;line-height:1.4}
+.montage-plan li>span{flex:0 0 88px;color:#bddacb}.montage-plan li>span.remove{color:#ffbbb6}
+.montage-plan li>div{min-width:0}.montage-plan li strong{font-size:10px;color:var(--muted);font-weight:500}.montage-plan li small{display:block;margin-top:3px;color:var(--muted)}
 .montage-ruler{height:34px;position:relative;border:1px solid var(--border);border-radius:6px;background:#0d111c}
 .montage-coverage,.montage-cursor,.montage-marker{position:absolute;top:0;height:100%;border-radius:3px}
 .montage-coverage{background:#272c48}

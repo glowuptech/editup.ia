@@ -122,6 +122,18 @@ export default function MontageWorkspace({project,assets,selection,frame,onClose
           <div><strong>{chosen.length}/{result.cuts.length}</strong><small>Cortes selecionados</small></div>
           <div><strong>{seconds(savings)}</strong><small>Tempo a remover</small></div>
         </div>
+        {result.phrases?.length>0&&<details className="montage-plan">
+          <summary>Plano da IA · {result.phrases.length} {result.phrases.length===1?'frase revisada':'frases revisadas'}</summary>
+          <ol>{result.phrases.map(phrase=>{
+            const decision=result.decisions?.find(item=>item.id===phrase.id)
+            const proposed=decision?.remove&&result.cuts.some(cut=>cut.phraseId===phrase.id)
+            return <li key={phrase.id}>
+              <span className={proposed?'remove':'keep'}>{proposed?'Propor corte':'Manter'}</span>
+              <div><strong>{seconds(phrase.start)} – {seconds(phrase.end)}</strong> “{phrase.text}”
+                <small>{decision?.reason||'Sem avaliação registrada.'}</small></div>
+            </li>
+          })}</ol>
+        </details>}
         <div className="montage-ruler" aria-label="Mapa dos cortes">
           {result.coverage.map((item,index)=><span className="montage-coverage" key={index}
             style={{left:marker(item.start)+'%',width:(marker(item.end)-marker(item.start))+'%'}}/>)}
@@ -140,7 +152,8 @@ export default function MontageWorkspace({project,assets,selection,frame,onClose
         {selectedCut?<div className="montage-current">
           <label><input type="checkbox" checked={!rejected.has(focused)} onChange={()=>toggle(focused)}/>Incluir corte {focused+1}</label>
           <strong>{selectedCut.reason} · {seconds(selectedCut.end-selectedCut.start)}</strong>
-          {selectedCut.text&&<small>Retirar “{selectedCut.text}”<br/>Manter “{selectedCut.keepText}”</small>}
+          {selectedCut.text&&<small>Retirar “{selectedCut.text}”{selectedCut.keepText&&<><br/>Manter “{selectedCut.keepText}”</>}</small>}
+          {selectedCut.detail&&<small>{selectedCut.detail}</small>}
           <div className="montage-buttons">
             <button className="btn" disabled={stale} onClick={()=>play(false,selectedCut)}><Play size={14}/>Trecho original</button>
             <button className="btn" disabled={stale||rejected.has(focused)} onClick={()=>play(true,selectedCut)}><Scissors size={14}/>Ouvir emenda</button>
