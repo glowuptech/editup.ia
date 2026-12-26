@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createProject,applyOperation,duration,activeClip,getRenderCode,frames} from '../lib/timeline.mjs';
+import {parseCommand} from '../lib/assistant.mjs';
+import {readTemplatePack} from '../lib/templates.mjs';
+import {listFolder} from '../lib/dropbox.mjs';
+test('split preserves source ranges and project immutability',()=>{let p=createProject(false);p=applyOperation(p,{type:'add',clip:{id:'a',track:'video',assetId:'asset',start:0,sourceIn:30,length:90,name:'take'}});const q=applyOperation(p,{type:'split',id:'a',at:30});assert.equal(p.clips.length,1);assert.equal(q.clips.length,2);assert.equal(q.clips[1].sourceIn,60);assert.equal(duration(q),90);assert.equal(activeClip(q,'video',30).sourceIn,60);assert.throws(()=>applyOperation(q,{type:'move',id:q.clips[1].id,start:15}));assert.throws(()=>applyOperation(q,{type:'trim',id:'a',sourceIn:0,length:100,maxSource:30}));});
+test('aspect and properties update code',()=>{let p=createProject(true);p=applyOperation(p,{type:'aspect',value:'16:9'});p=applyOperation(p,{type:'props',id:'opening',props:{scale:120}});assert.match(getRenderCode(p,p.clips[0]),/scale=\{120\}/);assert.equal(parseCommand('formato vertical','opening',0).op.value,'9:16');assert.throws(()=>applyOperation(p,{type:'props',id:'opening',props:{opacity:999}}))});
+test('safe package accepts only declared data',()=>{const [t]=readTemplatePack({schemaVersion:1,templates:[{id:'abc',name:'Title',text:'Hello',seconds:1,kind:'motion',code:'alert(1)'}]});assert.equal(t.code,undefined);assert.throws(()=>readTemplatePack({schemaVersion:2,templates:[]}))});
+test('Dropbox pagination contract',async()=>{let requests=[];const fetcher=async(url,init)=>{requests.push({url,body:JSON.parse(init.body)});return new Response(JSON.stringify(requests.length===1?{entries:[{name:'A'}],cursor:'c1',has_more:true}:{entries:[{name:'B'}],cursor:'c2',has_more:false}),{status:200})};const result=await listFolder({token:'test',path:'/Clientes',fetcher});assert.equal(result.entries.length,2);assert.equal(result.cursor,'c2');assert.equal(requests[1].body.cursor,'c1')});
