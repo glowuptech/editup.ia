@@ -220,3 +220,11 @@ mais acima aparecem à frente no monitor. O monitor reproduz as faixas de áudio
 visíveis em conjunto. O MP4 local continua limitado a uma sequência visual
 contínua de cortes, com o áudio original vinculado e seu volume. Sobreposições,
 efeitos e áudio independente ainda ficam na prévia e nas versões do projeto.
+
+## Redimensionar o espaço de edição
+
+No desktop, arraste as divisórias entre biblioteca, copiloto, ajustes manuais e
+monitor. Arraste a borda superior da timeline para ajustar a altura. As medidas
+ficam salvas no navegador. Você também pode focar uma divisória com Tab e usar
+as setas, com Shift para passos maiores. Duplo clique ou Home restaura as
+dimensões padrão. Em telas estreitas, o editor mantém o layout responsivo.

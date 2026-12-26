@@ -7,6 +7,8 @@ import Copilot from './Copilot';
 import SubtitleImport from './SubtitleImport';
 import ReferenceVideo from './ReferenceVideo';
 import TimelineMedia from './TimelineMedia';
+import WorkspaceDivider from './WorkspaceDivider';
+import {useWorkspaceLayout} from './useWorkspaceLayout';
 import {hasAudioTrack} from '../lib/audio-track.mjs';
 import {addSubtitles,exportSubtitles,maxSubtitleBytes,parseSrt} from '../lib/subtitles.mjs';
 import {useEffect,useRef,useState} from 'react';
@@ -21,6 +23,7 @@ const sizes={'9:16':'1080 × 1920','16:9':'1920 × 1080','1:1':'1080 × 1080'};
 function fileMetadata(file,url,kind){if(kind==='image')return Promise.resolve(5);return new Promise((resolve,reject)=>{const m=document.createElement(kind==='audio'?'audio':'video');let timer=setTimeout(()=>{m.removeAttribute('src');reject(Error('Tempo limite ao ler '+file.name))},12000);m.preload='metadata';m.onloadedmetadata=()=>{clearTimeout(timer);const d=m.duration;m.removeAttribute('src');Number.isFinite(d)&&d>0?resolve(d):reject(Error('Duração inválida em '+file.name))};m.onerror=()=>{clearTimeout(timer);reject(Error('Formato não reproduzível: '+file.name))};m.src=url})}
 const download=(data,name)=>{const url=URL.createObjectURL(data);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
 export default function Editor(){
+ const layout=useWorkspaceLayout()
  const [project,setProject]=useState(()=>createProject()),[assets,setAssets]=useState([]),[tab,setTab]=useState('media'),[q,setQ]=useState(''),[selected,setSelected]=useState(null),[at,setAt]=useState(0),[playing,setPlaying]=useState(false),[zoom,setZoom]=useState(100),[toast,setToast]=useState(''),[chat,setChat]=useState(''),[messages,setMessages]=useState([]),[modal,setModal]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[cc,setCc]=useState(true),[installed,setInstalled]=useState([]);
  const history=useRef([]),original=useRef([]),fileInput=useRef(null),packInput=useRef(null),stage=useRef(null),last=useRef(null),msgbox=useRef(null);
  const [targets,setTargets]=useState({})
@@ -175,7 +178,7 @@ export default function Editor(){
  const mediaFit=props=>props.fit==='auto' ? project.mediaFit || 'contain' : props.fit
  const mediaStyle=props=>({...transform(props),objectFit:mediaFit(props),objectPosition:props.cropX+'% '+props.cropY+'%'})
  const demoText=at<frames(14)?'O futuro da edição é seu.':at<frames(28)?'Crie mais. Edite melhor.':'Transforme ideias em histórias.';
- return <div className="app">
+ return <div className="app" ref={layout.app} style={layout.style}>
  <header className="header"><div className="brand"><span className="mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 1v14l11-7z" fill="currentColor"/></svg></span><span>EditUp<span style={{color:'var(--accent)',fontSize:12,letterSpacing:0}}>.IA</span></span></div><div className="sep"/><div className="project"><strong>{project.name}</strong><small>Sequência principal / {project.aspect}</small></div><button className="btn" disabled={!!importing} onClick={()=>openProjects(false)}>Projetos</button>
  {projectsOpen && <Projects startCloud={startCloud} session={{project,assets,installed,at,selected}}
    onClose={()=>showProjects(false)} onOpen={openSession}
@@ -250,6 +253,8 @@ export default function Editor(){
  })}
  </div></div><div className="transport"><div className="mono time">{format(at)} <small>/ {format(empty?0:total)}</small></div><div className="controls"><button className="icon-btn" aria-label="Início" onClick={()=>seek(0)}><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M1 1h2v10H1zM11 1v10L3 6z"/></svg></button><button className="icon-btn" aria-label="Voltar" onClick={()=>seek(at-FPS)}>‹</button><button className="play" disabled={empty} aria-label={playing?'Pausar':'Reproduzir'} onClick={()=>{if(at>=total-1)seek(0);setPlaying(x=>!x)}}><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d={playing?'M2 1h3v10H2zM7 1h3v10H7z':'M2 1v10l9-5z'}/></svg></button><button className="icon-btn" aria-label="Avançar" onClick={()=>seek(at+FPS)}>›</button><button className="icon-btn" aria-label="Fim" onClick={()=>seek(total-1)}><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M9 1h2v10H9zM1 1v10l8-5z"/></svg></button></div><button className={'icon-btn '+(cc?'active':'')} onClick={()=>setCc(x=>!x)}>CC</button><button className="icon-btn" onClick={()=>stage.current?.requestFullscreen?.().catch(()=>inform('Tela cheia indisponível.'))}>⛶</button></div></section>
  </main>
+ {['Biblioteca e copiloto','Copiloto e ajustes manuais','Ajustes e monitor','Altura da timeline'].map((label,index)=>
+   <WorkspaceDivider key={label} {...{index,label,layout}}/>)}
  <section className="timeline"><div className="timeline-toolbar"><strong>Timeline</strong><button className="tool active" onClick={()=>inform('Clique em um clipe para selecionar.')}>⌖ Seleção</button><button className="tool" disabled={!clip} onClick={()=>commit({type:'split',id:selected,at})}>✂ Dividir</button><button className="tool" disabled={!clip} onClick={()=>commit({type:'delete',id:selected})}>⌫ Excluir</button><span className="vsep"/><button className="tool" aria-label="Desfazer timeline" onClick={undo}>↶</button>
  <select className="track-add" aria-label="Adicionar faixa" value="" onChange={e=>{if(e.target.value)createTrack(e.target.value)}}>
    <option value="">＋ Faixa</option><option value="video">Vídeo</option><option value="audio">Áudio</option><option value="motion">Motion / efeitos</option>

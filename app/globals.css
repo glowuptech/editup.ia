@@ -111,3 +111,34 @@
 .track-target{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 4px;text-align:left;margin-right:auto}
 .track-add{max-width:100px;font-size:11px}
 .clip.linked{outline:1px dashed var(--accent);outline-offset:-1px}
+
+.workspace-divider{display:none}
+@media(min-width:1001px){
+ .app{
+  grid-template-columns:var(--workspace-columns,205px minmax(260px,1fr) 272px minmax(320px,1.3fr));
+  grid-template-rows:58px minmax(0,1fr) var(--workspace-timeline,208px) 29px
+ }
+ .workspace-divider{
+  display:block;position:relative;z-index:5;width:10px;justify-self:end;align-self:stretch;
+  grid-row:2;transform:translateX(50%);cursor:col-resize;touch-action:none;user-select:none
+ }
+ .workspace-divider::after{
+  content:'';position:absolute;inset:0 4px;pointer-events:none;background:transparent
+ }
+ .workspace-divider:is(:hover,:focus-visible,.dragging)::after{background:var(--accent)}
+ .workspace-divider:focus-visible{outline:none}
+ .divider-0{grid-column:1}
+ .divider-1{grid-column:2}
+ .divider-2{grid-column:4;grid-row:2/4;justify-self:start;transform:translateX(-50%)}
+ .divider-3{
+  grid-column:1/4;grid-row:3;justify-self:stretch;align-self:start;
+  width:auto;height:10px;transform:translateY(-50%);cursor:row-resize
+ }
+ .divider-3::after{inset:4px 0}
+ .app:has(.workspace-divider.dragging){user-select:none}
+ .app:has(.workspace-divider.dragging:not(.divider-3)){cursor:col-resize}
+ .app:has(.divider-3.dragging){cursor:row-resize}
+}
+@media(min-width:1001px) and (max-width:1250px){
+ .app{grid-template-columns:var(--workspace-columns,175px minmax(230px,1fr) 240px minmax(315px,1.25fr))}
+}
