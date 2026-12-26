@@ -11,7 +11,7 @@ import { CopilotPanel } from './copilot-panel'
 import { InspectorPanel } from './inspector-panel'
 import { ExportDialog, ProjectsDialog } from './dialogs'
 import { ResizeHandle } from './ui-kit'
-import SettingsDialog from '../SettingsDialog'
+import { SettingsDialog } from './settings-dialog'
 
 function useShortcuts() {
   const ed = useEditor()
@@ -122,7 +122,7 @@ export function AppShell() {
       </main>
 
       {ed.dialog === 'export' && <ExportDialog />}
-      {ed.dialog === 'settings' && <SettingsDialog onClose={() => ed.set({dialog: null})} onWarning={() => {}} />}
+      {ed.dialog === 'settings' && <SettingsDialog />}
       {ed.dialog === 'projects' && <ProjectsDialog />}
     </div>
   )
