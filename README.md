@@ -31,9 +31,27 @@ O editor abre um projeto vazio em 16:9. Importe um arquivo e clique nele para in
 1. No SQL Editor do Supabase, revise e execute uma única vez [20261226011000_editup_private_versions.sql](supabase/migrations/20261226011000_editup_private_versions.sql). O script cria `public.editup_workspaces` e `public.editup_project_versions` com RLS. Não há dados de exemplo. Em caso de conflito de nomes, a transação falha inteira. Em um banco compartilhado, evite aplicar em lote migrations de projetos diferentes.
 2. No ambiente do app ou em `.env.local`, configure `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` com a URL do projeto e sua chave publicável (`sb_publishable_...`). Nunca coloque chaves secretas ou service_role nessas variáveis. Reinicie o servidor de desenvolvimento ou gere uma nova build para atualizar o cliente.
 3. Com a Data API habilitada para public, acesse **Projetos → Nuvem** e entre com uma conta existente do Supabase Auth por e-mail e senha. Crie um espaço, escolha o nome do projeto e clique em **Salvar na nuvem**. Cada clique cria uma versão independente. O editor lista versões por espaço. As políticas permitem que cada usuário autenticado acesse somente seus próprios espaços e versões. Não há compartilhamento entre membros nesta etapa. A exclusão de uma conta em auth.users também remove seus espaços e versões.
-4. Para abrir, selecione o espaço e clique em **Abrir**. Se houver mídias, selecione todos os originais juntos. A conferência local por SHA-256 aceita arquivos renomeados e recusa conteúdo diferente. As versões guardam os dados de edição, modelos, textos, nomes e impressões digitais de toda a biblioteca, até 5 MiB de JSON por versão. Os arquivos não são enviados ao Supabase. A exportação MP4 usa o servidor de renderização separadamente.
+4. Para abrir, selecione o espaço e clique em **Abrir**. Em versões sem cópias privadas, selecione todos os originais juntos. A conferência local por SHA-256 aceita arquivos renomeados e recusa conteúdo diferente. As versões guardam os dados de edição, modelos, textos, nomes e impressões digitais de toda a biblioteca, até 5 MiB de JSON por versão. Os arquivos não são enviados ao Supabase. A exportação MP4 usa o servidor de renderização separadamente.
 
 Ao sair da conta, o projeto aberto permanece no editor. Em um computador compartilhado, use **Novo**, feche a aba e evite salvar cópias locais. A migration não importa nem apaga versões do navegador.
+
+## Arquivos grandes e Vercel Blob privado
+
+O plano Pro permite contratar armazenamento e tráfego, mas o limite de corpo da requisição das Vercel Functions continua em 4,5 MB. O [upload direto](https://vercel.com/docs/vercel-blob/client-upload) envia os bytes do navegador para a loja privada. A API do EditUp.IA recebe apenas solicitações de autorização com metadados. Esta etapa usa o campo JSON existente na versão e não exige nova migration.
+
+1. Ative **Versões privadas no Supabase** conforme acima. No projeto Vercel, crie e conecte um [Vercel Blob privado](https://vercel.com/docs/vercel-blob/private-storage). Verifique se `BLOB_READ_WRITE_TOKEN` está disponível para o servidor no ambiente de implantação. Nunca exponha o token ao navegador.
+2. Em um banco compartilhado, configure `EDITUP_BLOB_USER_IDS` com os UUIDs dos usuários autorizados, separados por vírgula. Se não houver lista, qualquer conta autenticada não anônima capaz de criar seu próprio espaço poderá consumir armazenamento e tráfego. Configure alertas de gastos e confira os preços da conta. Para evitar abuso, restrinja o acesso antes de ativar o armazenamento.
+3. O limite inicial do app é **5 GiB por arquivo**. Ajuste `EDITUP_BLOB_MAX_BYTES` no servidor, em bytes, conforme o orçamento e a capacidade dos dispositivos. Esta configuração é independente dos limites do Dropbox e do exportador. Faça um novo deploy após configurar as variáveis.
+4. Importe os arquivos e abra **Projetos → Nuvem**. Escolha um espaço e marque **Incluir mídias no Vercel Blob privado** antes de salvar. A opção inclui toda a biblioteca, mesmo arquivos fora da timeline. Ela começa desmarcada em cada abertura do diálogo. Sem a opção, só os dados de edição serão salvos.
+5. Ao reabrir, o editor recupera os arquivos em sequência com URLs temporárias de leitura e confere o conteúdo por SHA-256. Se uma cópia estiver indisponível, selecione os originais locais. Os arquivos precisam caber no armazenamento temporário do navegador e o tempo de transferência varia com a conexão.
+
+A fila processa um arquivo de cada vez enquanto o diálogo está aberto. Acima de 8 MiB o SDK envia partes em paralelo. As permissões de upload expiram em quatro horas e as de leitura em 15 minutos. Versões do mesmo espaço reutilizam cópias com o mesmo conteúdo e extensão normalizada. Uma transferência cancelada não grava a versão. Cópias já enviadas **continuam armazenadas e podem gerar custos**, inclusive após excluir versões ou contas. Para removê-las, confira as referências nas versões antes de excluir manualmente em Blob, sob `editup/<usuário>/<espaço>/<sha256>.<extensão>`. Não há retomada de uma parte interrompida após fechar a página.
+
+### Prévia leve no navegador
+
+Com um vídeo no monitor, clique em **Gerar prévia leve**. Um Web Worker usa Mediabunny e WebCodecs para criar um WebM temporário, com lado maior de até 640 px e áudio quando presente. Alterne entre a prévia e o original. A prévia é descartada ao trocar de projeto ou gerar outra. Nenhuma cópia de prévia é salva no Supabase ou Blob. O processamento depende de HTTPS ou localhost, codecs, memória e espaço disponíveis. Em caso de incompatibilidade, o editor mantém o vídeo original.
+
+A exportação MP4 por FFmpeg ainda é local e síncrona. Armazenar um vídeo grande no Blob não habilita a renderização de projetos grandes na Vercel.
 
 ### Testes do fluxo de nuvem
 
@@ -44,7 +62,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://editup-test.invalid NEXT_PUBLIC_SUPABASE_PUBLIS
 python tests/cloud_smoke.py
 ```
 
-O Playwright intercepta Auth, PostgREST e a rota Dropbox e testa a importação de um MP4 gerado pelo FFmpeg. A confirmação em um projeto Supabase real depende da configuração acima.
+O Playwright intercepta Auth, PostgREST, Dropbox, a autorização do Blob e as requisições multipart do SDK. A leitura usa um servidor de teste local. Para testar um arquivo maior, rode `EDITUP_TEST_MB=155 python tests/cloud_smoke.py`. A validação nas contas reais depende da configuração acima.
 
 ## Dropbox em modo de leitura
 
@@ -63,11 +81,11 @@ O Playwright intercepta Auth, PostgREST e a rota Dropbox e testa a importação 
 
 Em **Projetos → Nuvem**, entre e crie um espaço. Em **Biblioteca → Dropbox**, selecione o espaço e informe uma subpasta existente, como `/Clientes/Estúdio`. No modo App Folder, use um caminho relativo à pasta do aplicativo, como `/Brutos`. Clique em **Conectar Dropbox**, abra a autorização na nova aba, aprove e volte para **Verificar conexão**. A autorização expira em dez minutos. Inicie uma conexão por vez no navegador.
 
-Entre nas subpastas, carregue mais itens se necessário e use a busca para filtrar os nomes carregados. Clique no arquivo para importar uma cópia e depois no cartão da biblioteca para inserir na timeline. São aceitos MP4, MOV, M4V, WebM, MP3, AAC, WAV, M4A, OGG, JPG, PNG, WebP e GIF conforme o suporte do navegador. O limite é 150 MiB por arquivo, sujeito a limites de tempo e resposta da hospedagem.
+Entre nas subpastas, carregue mais itens se necessário e use a busca para filtrar os nomes carregados. Clique no arquivo para importar uma cópia e depois no cartão da biblioteca para inserir na timeline. São aceitos MP4, MOV, M4V, WebM, MP3, AAC, WAV, M4A, OGG, JPG, PNG, WebP e GIF conforme o suporte do navegador. O limite do Dropbox é 5 GiB por arquivo. A importação solicita partes de até 4 MiB e verifica a revisão e a faixa de bytes. Mantenha a aba aberta. Cada parte envolve requisições à Vercel e ao Dropbox, sujeitas a cobrança e limites de uso.
 
 A conexão acompanha a pasta pelo ID. A API verifica o usuário, o espaço, a conta, a pasta pessoal e os limites da pasta autorizada. O OAuth usa state, PKCE e cookie HttpOnly. O servidor guarda credenciais criptografadas com AES-256-GCM. Antes de trocar a chave de criptografia ou excluir uma conta, desconecte a pasta. Em caso de perda da chave, revogue o app no Dropbox e remova o vínculo inutilizável com apoio de um administrador.
 
-**Desconectar** solicita a revogação ao Dropbox e remove o vínculo. As cópias locais permanecem disponíveis. As versões guardam o ID e a revisão do arquivo. Uma edição posterior no Dropbox não modifica a timeline. A reabertura de versões salvas na nuvem ainda pede os arquivos originais correspondentes. Não há sincronização automática, fila persistente, proxies, leitura de outros espaços de equipe ou escrita no Dropbox nesta etapa.
+**Desconectar** solicita a revogação ao Dropbox e remove o vínculo. As cópias locais permanecem disponíveis. As versões guardam o ID e a revisão do arquivo. Uma edição posterior no Dropbox não modifica a timeline. Uma versão com mídias no Blob usa essas cópias ao reabrir. Sem elas, mantenha os originais locais para reconectar. A importação não sincroniza alterações nem escreve no Dropbox.
 
 ## Versões locais
 

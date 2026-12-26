@@ -104,6 +104,106 @@ def check_dropbox(page, click):
     assert page.locator('.clip').count() == 1
 
 
+def check_blob(page, click, cloud):
+    """Use real SDK multipart requests with mock storage and a local test MP4."""
+    import hashlib
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import shutil
+    from threading import Thread
+    import os
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as tmp:
+        video = Path(tmp) / 'large.mp4'
+        target = int(os.environ.get('EDITUP_TEST_MB', '18')) * 1048576
+        subprocess.run([
+            'ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=16',
+            '-vf', 'noise=alls=30:allf=t+u', '-fs', str(target), '-c:v', 'libx264', '-threads', '3',
+            '-preset', 'ultrafast', '-crf', '7', '-movflags', '+faststart', str(video)
+        ], check=True)
+        size = video.stat().st_size
+        assert size >= target
+        with video.open('rb') as source:
+            digest = hashlib.file_digest(source, 'sha256').hexdigest()
+        parts, stages = {}, []
+        pathname = 'editup/test/' + digest + '.mp4'
+        store = 'https://test.private.blob.vercel-storage.com/' + pathname
+
+        # Serve the mock download as a stream instead of serializing hundreds
+        # of MB through Playwright's protocol for route.fulfill(path=...).
+        class Download(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path != '/'+pathname:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header('Content-Length', str(size))
+                self.send_header('Content-Type', 'video/mp4')
+                self.send_header('Access-Control-Allow-Origin','http://localhost:3100')
+                self.end_headers()
+                with video.open('rb') as source:
+                    shutil.copyfileobj(source, self.wfile)
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Download)
+        Thread(target=server.serve_forever, daemon=True).start()
+
+        def media(route):
+            body = route.request.post_data_json
+            assert body['size'] == size and body['digest'] == digest
+            assert body['space'] == spaces[0]['id']
+            assert len(route.request.post_data) < 512
+            stages.append(body['action'])
+            if body['action'] == 'prepare':
+                route.fulfill(json=dict(pathname=pathname, uploadToken='vercel_blob_client_test_mock'))
+            elif body['action'] == 'verify':
+                assert sum(parts.values()) == size
+                route.fulfill(json={'ready': True})
+            else:
+                assert body['action'] == 'read'
+                route.fulfill(json={'url': f'http://127.0.0.1:{server.server_port}/{pathname}'})
+
+        def mpu(route):
+            headers = route.request.headers
+            assert headers.get('x-vercel-blob-access') == 'private'
+            action = headers['x-mpu-action']
+            if action == 'create':
+                payload = dict(key=pathname, uploadId='test')
+            elif action == 'upload':
+                index = int(headers['x-mpu-part-number'])
+                parts[index] = int(headers['x-content-length'])
+                payload = dict(etag='part' + str(index))
+            else:
+                assert action == 'complete' and len(parts) > 1
+                assert len(route.request.post_data_json) == len(parts)
+                payload = dict(pathname=pathname, url=store, contentType='video/mp4')
+            route.fulfill(json=payload, headers={'Access-Control-Allow-Origin': '*'})
+
+        page.route('**/api/media', media)
+        page.route('https://vercel.com/api/blob/**', mpu)
+        page.set_default_timeout(60000)
+        click('＋ Novo')
+        page.locator('input[type=file]').first.set_input_files(video)
+        page.locator('.asset').click()
+        cloud()
+        page.get_by_label('Nome do projeto').fill('Projeto grande')
+        page.get_by_label('Incluir mídias').check()
+        click('Salvar na nuvem')
+        page.locator('.project strong', has_text='Projeto grande').wait_for()
+        assert stages == ['prepare', 'verify']
+        assert versions[0]['snapshot']['assets'][0]['blobType'] == 'video/mp4'
+        assert 'uploadToken' not in str(versions)
+        click('＋ Novo')
+        cloud()
+        click('Abrir')
+        page.wait_for_function("document.querySelector('.stage video')?.videoWidth === 1280")
+        server.shutdown()
+        server.server_close()
+        assert stages[-1] == 'read'
+        assert page.locator('.clip').count() == 1
+        print(f'MP4: {size} bytes in {len(parts)} parts, verified after restore')
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/chromium')
     page = browser.new_page()
@@ -147,6 +247,7 @@ with sync_playwright() as pw:
     page.get_by_text('Nenhuma versão neste espaço.').wait_for()
     click('Fechar')
     check_dropbox(page, click)
+    check_blob(page, click, cloud)
     cloud()
     click('Sair')
     page.get_by_label('E-mail').wait_for()

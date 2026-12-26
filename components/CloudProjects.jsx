@@ -1,8 +1,11 @@
-import {useEffect, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {cloudClient, cloudStore} from '../lib/cloud.mjs'
+import {formatSize} from '../lib/media.mjs'
+import {TransferError, uploadOriginals, restoreOriginals} from '../lib/cloud-media.mjs'
 import {makeSnapshot, readSnapshot, relink} from '../lib/snapshot.mjs'
 
 function problem(error) {
+  if (error instanceof TransferError) return error.message
   if (error?.code === '23505') return 'Você já tem um espaço com esse nome.'
   if (['PGRST205','42P01'].includes(error?.code)) return 'Tabelas indisponíveis. Confira a migration do EditUp.IA.'
   if (error?.code === '23514') return 'Versão inválida ou maior que 5 MB de dados de edição.'
@@ -64,7 +67,7 @@ export default function CloudProjects(props) {
       <input name="password" type="password" required autoComplete="current-password" aria-label="Senha" placeholder="Senha"/>
       <button className="btn primary" disabled={props.busy}>Entrar</button>
     </form>}
-    {props.busy && <p role="status">Processando…</p>}
+    {props.busy && !user && <p role="status">Processando…</p>}
     {error && <p role="alert">{error}</p>}
   </div>
 }
@@ -81,6 +84,36 @@ function Workspace({client,owner,session,onOpen,onSaved,run,busy}) {
   const [missing,setMissing] = useState([])
   const [name,setName] = useState(session.project.name)
   const [failure,setFailure] = useState('')
+  const [includeFiles,setIncludeFiles] = useState(false)
+  const [progress,setProgress] = useState(null)
+  const transfer = useRef(null)
+  useEffect(()=>()=>transfer.current?.abort(),[])
+
+  async function moveFiles(assets,work) {
+    const controller = new AbortController()
+    transfer.current = controller
+    const {signal} = controller
+    let last = ''
+    function report(stage,index,ratio) {
+      const percent = Math.min(100,Math.round(ratio*100))
+      const stamp = stage+':'+index+':'+percent
+      if (stamp===last || signal.aborted) return
+      last = stamp
+      setProgress({stage,index,percent,total:assets.length,name:assets[index].name})
+    }
+    try {
+      const result = await work({client,space,signal,report})
+      signal.throwIfAborted()
+      return result
+    } catch(e) {
+      if (signal.aborted) throw new TransferError('Transferência cancelada. O projeto atual foi mantido.')
+      if (e instanceof TransferError || e?.name==='ZodError') throw e
+      throw new TransferError('Falha na transferência. Verifique a conexão e o Vercel Blob privado e tente novamente.')
+    } finally {
+      transfer.current=null
+      setProgress(null)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -156,12 +189,25 @@ function Workspace({client,owner,session,onOpen,onSaved,run,busy}) {
       </select>
       <button className="btn" disabled={busy} onClick={()=>setCreating(true)}>＋ Novo espaço</button>
     </div>
-    <p>A nuvem guarda a edição, os modelos, os nomes e as assinaturas dos arquivos. Guarde as mídias originais para reconectá-las ao abrir.</p>
+    {progress ? <div className="file-progress" role="status">
+      <strong>{progress.stage} · {progress.index+1}/{progress.total} · {progress.percent}%</strong>
+      <small>{progress.name}</small>
+      <progress value={progress.percent} max={100}/>
+      <button className="btn" onClick={()=>transfer.current?.abort()}>Cancelar transferência</button>
+    </div> : busy && <p role="status">Processando…</p>}
+    {session.assets.length>0 && <div className="originals">
+      <label><input type="checkbox" checked={includeFiles} disabled={busy}
+        onChange={e=>setIncludeFiles(e.target.checked)}/> Incluir mídias no Vercel Blob privado</label>
+      <small>{includeFiles ? 'Enviar toda a biblioteca ('+formatSize(session.assets.reduce((n,a)=>n+a.file.size,0))+'). Armazenamento e tráfego podem gerar custos. Excluir uma versão mantém as mídias.' :
+        'Salvar apenas a edição. Você precisará selecionar os originais ao reabrir.'}</small>
+    </div>}
     {session.project.clips.some(c=>c.assetId==='demo') ? <p>Esta versão local contém cenas de demonstração. Remova essas cenas para salvar na nuvem.</p> :
     <form className="version-row" onSubmit={e=>{
       e.preventDefault()
       if (name.trim()) run(async()=>{
-        const snapshot = await makeSnapshot(session,name.trim())
+        const snapshot = await moveFiles(session.assets,options=>includeFiles
+          ? uploadOriginals(session,name.trim(),options)
+          : makeSnapshot(session,name.trim(),{signal:options.signal,progress:(i,r)=>options.report('Conferindo',i,r)}))
         await store.save(space,snapshot)
         onSaved(name.trim(),true)
       })
@@ -176,13 +222,22 @@ function Workspace({client,owner,session,onOpen,onSaved,run,busy}) {
         if (!confirm('Abrir esta versão? Alterações não salvas serão perdidas.')) return
         const {data} = await store.load(space,row.id)
         const snapshot = readSnapshot(data.snapshot)
-        if (snapshot.assets.length) {
-          setPending(snapshot)
-          setMissing([])
-        } else onOpen(snapshot)
+        if (!snapshot.assets.length) return onOpen(snapshot)
+        setMissing([])
+        if (snapshot.assets.every(a=>a.blobType)) {
+          try {
+            const restored = await moveFiles(snapshot.assets,options=>restoreOriginals(snapshot,options))
+            onOpen(restored)
+            return
+          } catch(e) {
+            setPending(snapshot)
+            throw e
+          }
+        }
+        setPending(snapshot)
       })}>Abrir</button>
       <button disabled={busy} onClick={()=>run(async()=>{
-        if (!confirm('Excluir esta versão da nuvem?')) return
+        if (!confirm('Excluir esta versão da nuvem? As mídias no Blob serão mantidas.')) return
         await store.remove(space,row.id)
         if (page && rows.length === 1) setPage(page-1)
         else setRows((await store.list(space,page)).data)

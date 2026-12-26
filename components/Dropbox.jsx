@@ -1,4 +1,6 @@
 import {useEffect, useState, useRef} from 'react'
+import {defaultLimit,formatSize} from '../lib/media.mjs'
+import {downloadFile} from '../lib/dropbox-download.mjs'
 import {cloudClient, cloudStore} from '../lib/cloud.mjs'
 
 async function request(client, space, action, fields={}, signal) {
@@ -72,6 +74,7 @@ function Library({client,space,onImport,query}) {
   const [error,setError] = useState('')
   const [notice,setNotice] = useState('')
   const controller = useRef(null)
+  const [progress,setProgress] = useState(null)
 
   async function run(label, action) {
     controller.current?.abort()
@@ -86,7 +89,7 @@ function Library({client,space,onImport,query}) {
     } catch (e) {
       if (!active.signal.aborted) setError(e.message || 'Falha de conexão com o Dropbox.')
     } finally {
-      if (!active.signal.aborted) setBusy('')
+      if (controller.current===active) { setBusy(''); setProgress(null) }
     }
   }
 
@@ -112,11 +115,9 @@ function Library({client,space,onImport,query}) {
 
   function download(entry) {
     run('Importando '+entry.name+'…',async (api,signal)=>{
-      const response = await api('download',{item:entry.id,rev:entry.rev})
-      const blob = await response.blob()
-      if (signal.aborted) return
-      if (blob.size!==entry.size) throw Error('Download incompleto. Tente novamente.')
-      const file = new File([blob],entry.name,{type:blob.type})
+      setProgress(0)
+      const file = await downloadFile(api,entry,signal,r=>setProgress(Math.round(r*100)))
+      setProgress(null)
       await onImport(file,{provider:'dropbox',id:entry.id,rev:entry.rev,space})
     })
   }
@@ -124,6 +125,10 @@ function Library({client,space,onImport,query}) {
   const visible = page?.entries.filter(item=>item.name.toLowerCase().includes(query.trim().toLowerCase()))
   return <>
     {busy && <p role="status">{busy}</p>}
+    {progress!==null && <>
+      <progress value={progress} max={100} aria-label="Progresso da importação"/>
+      <button className="btn" onClick={()=>controller.current?.abort()}>Cancelar · {progress}%</button>
+    </>}
     {error && <p role="alert">{error}</p>}
     {notice && <p>{notice}</p>}
     {connected===null && !busy && <button className="btn" onClick={check}>Tentar novamente</button>}
@@ -149,12 +154,12 @@ function Library({client,space,onImport,query}) {
       </div>
       {page && <>
         <strong>{[page.root,...folders.map(f=>f.name)].join(' / ')}</strong>
-        <p>Clique para importar uma cópia de até 150 MB. Busque entre os itens carregados.</p>
+        <p>Clique para importar uma cópia de até {formatSize(defaultLimit)}. Busque entre os itens carregados.</p>
         {!visible.length && <p>Nenhuma mídia ou pasta nesta página.</p>}
         {visible.map(entry=><button key={entry.id} className="dbx-entry" disabled={!!busy || entry.tooLarge}
           onClick={()=>entry.folder?run('Abrindo…',api=>list(api,[...folders,entry])):download(entry)}>
           <span>{entry.name}</span>
-          <small>{entry.folder?'Abrir pasta ›':entry.tooLarge?'Acima de 150 MB':'Importar · '+(entry.size/1048576).toFixed(1)+' MB'}</small>
+          <small>{entry.folder?'Abrir pasta ›':entry.tooLarge?'Acima de '+formatSize(defaultLimit):'Importar · '+formatSize(entry.size)}</small>
         </button>)}
         {page.cursor && <button className="btn" disabled={!!busy} onClick={()=>run('Carregando…',api=>list(api,folders,page.cursor))}>Carregar mais</button>}
       </>}

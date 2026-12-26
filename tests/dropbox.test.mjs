@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {startOAuth,readOAuth,finishOAuth,browse,limit} from '../lib/dropbox-service.mjs'
 import {POST} from '../app/api/dropbox/route.js'
+import {partBytes} from '../lib/media.mjs'
 import {createProject} from '../lib/timeline.mjs'
 import {makeSnapshot,readSnapshot} from '../lib/snapshot.mjs'
 
@@ -64,6 +65,13 @@ async function fixture(expires=3600) {
     }
     if (method==='download') {
       assert.equal(JSON.parse(init.headers['Dropbox-API-Arg']).path,'rev:'+file.rev)
+      if (init.headers.Range && !state.ignoreRange) {
+        assert.equal(init.headers.Range,'bytes='+partBytes+'-'+(partBytes+3))
+        return new Response('tail',{status:206,headers:{
+          'Content-Range':'bytes '+partBytes+'-'+(partBytes+3)+'/'+state.file.size,
+          'Dropbox-API-Result':JSON.stringify(state.returned)
+        }})
+      }
       return new Response('take',{headers:{'Dropbox-API-Result':JSON.stringify(state.returned)}})
     }
     if (method==='revoke') return new Response()
@@ -169,4 +177,17 @@ test('route checks origin, Auth user and database ownership before starting OAut
   assert.equal(result.status,200)
   assert.match(result.headers.get('set-cookie'),/HttpOnly; Secure/)
   assert.deepEqual(Object.keys(await result.json()),['url'])
+})
+
+test('Dropbox validates requested ranges and rejects ignored Range headers',async()=>{
+  const {state,run} = await fixture()
+  state.file.size=state.returned.size=partBytes+4
+  const request={...download,offset:partBytes}
+  await assert.rejects(run({...request,offset:1}),{status:416})
+  await assert.rejects(run({...request,offset:2*partBytes}),{status:416})
+  const response=await run(request)
+  assert.equal(response.headers.get('content-length'),'4')
+  assert.equal(await response.text(),'tail')
+  state.ignoreRange=true
+  await assert.rejects(run(request),{status:409})
 })

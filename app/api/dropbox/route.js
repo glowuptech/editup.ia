@@ -13,7 +13,7 @@ const schema = z.discriminatedUnion('action',[
   z.object({action:z.literal('status')}),
   z.object({action:z.literal('start'),path:z.string().trim().min(1).max(500)}),
   z.object({action:z.literal('list'),item:id.optional(),cursor:z.string().max(16384).optional()}),
-  z.object({action:z.literal('download'),item:id,rev:z.string().regex(/^[a-f0-9]{1,100}$/i)}),
+  z.object({action:z.literal('download'),item:id,offset:z.int().nonnegative().optional(),rev:z.string().regex(/^[a-f0-9]{1,100}$/i)}),
   z.object({action:z.literal('disconnect')})
 ]).and(z.object({space:z.uuid()}))
 

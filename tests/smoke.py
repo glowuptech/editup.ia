@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 with TemporaryDirectory() as tmp, sync_playwright() as pw:
     source = Path(tmp) / "sample.mp4"
     subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
-                    "testsrc2=size=320x240:duration=2", "-c:v", "libx264", str(source)], check=True)
+                    "testsrc2=size=1280x720:duration=2", "-f", "lavfi", "-i", "anullsrc=duration=2", "-c:a", "aac", "-c:v", "libx264", str(source)], check=True)
     browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
     page = browser.new_page()
     page.set_default_timeout(10000)
@@ -24,6 +24,12 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
     assert page.locator(".stage").get_attribute("data-aspect") == "16:9"
     page.locator('input[type=file]').first.set_input_files(source)
     page.locator(".asset").first.click()
+    click("Gerar prévia leve")
+    page.wait_for_function("document.querySelector('.stage video')?.videoWidth === 640", timeout=30000)
+    assert abs(page.locator('.stage video').evaluate('v=>v.duration') - 2) < .1
+    click("Ver original")
+    page.wait_for_function("document.querySelector('.stage video')?.videoWidth === 1280")
+    click("Usar prévia leve")
     click("Projetos")
     page.get_by_label("Nome do projeto").fill("Teste local")
     click("Salvar versão")
@@ -32,6 +38,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
     click("Projetos")
     click("Abrir")
     page.locator(".asset").first.wait_for()
+    page.wait_for_function("document.querySelector('.stage video')?.videoWidth === 1280")
     click("Exportar")
     with page.expect_download(timeout=30000) as download:
         click("Exportar MP4 (cortes)")
