@@ -5,7 +5,8 @@ import {
 } from 'lucide-react'
 import {cloudClient,cloudStore} from '../lib/cloud.mjs'
 import {formatSize} from '../lib/media.mjs'
-import {Library,request as dropbox} from './Dropbox'
+import BrowserCredentials from './BrowserCredentials'
+import {browserIntegration} from '../lib/browser-integrations-client.mjs'
 import SignIn from './SignIn'
 
 const services = {
@@ -113,8 +114,7 @@ function Panel({client,user,openCloud,onWarning}) {
   const [billing,setBilling]=useState(false)
   const [open,setOpen]=useState(null)
   const [info,setInfo]=useState(null)
-  const [spaces,setSpaces]=useState([])
-  const [space,setSpace]=useState('')
+  const [browserStatus,setBrowserStatus]=useState(null)
   const [checks,setChecks]=useState({})
   const [notification,notify]=useState(null)
   const [busy,setBusy]=useState(false)
@@ -153,23 +153,16 @@ function Panel({client,user,openCloud,onWarning}) {
     setInfo(data)
     return data
   }
-  async function verify(id,chosen=space) {
+  async function verify(id) {
     mark(id,'wait','Verificando…')
     try {
       if (id==='supabase') {
-        const {data}=await cloudStore(client,user.id).listSpaces()
+        await cloudStore(client,user.id).listSpaces()
         await client.from('editup_project_versions').select('id').eq('owner_id',user.id).limit(1).throwOnError()
-        setSpaces(data)
-        let last
-        try { last=sessionStorage.getItem('editup-space-'+user.id) } catch {}
-        const selected=data.find(s=>s.id===(chosen || last))?.id || data[0]?.id || ''
-        setSpace(selected)
         mark(id,'ok','Conta e tabelas de projetos acessíveis.')
-        return selected
-      }
-      if (id==='dropbox') {
-        const result=await dropbox(client,chosen,'check')
-        mark(id,result.connected?'ok':'pending',result.connected?'Pasta acessível · '+result.root:'Escolha uma pasta para conectar.')
+      } else if (id==='dropbox' || id==='openai') {
+        const result=await browserIntegration('check',{provider:id})
+        mark(id,'ok',result.message || 'Pasta acessível · '+result.root)
       } else {
         const result=await api(client,'check',id)
         mark(id,'ok',result.message)
@@ -183,21 +176,36 @@ function Panel({client,user,openCloud,onWarning}) {
     if (user) run(async()=>{await verify('supabase');await refreshSettings()})
   },[user,client])
 
-  function status(id,config=info,chosen=space) {
+  useEffect(()=>{
+    let active=true
+    browserIntegration('status').then(data=>{if (active) setBrowserStatus(data)})
+      .catch(()=>{if (active) setBrowserStatus({ready:false})})
+    return ()=>{active=false}
+  },[])
+
+  function status(id,config=info,personal=browserStatus) {
     if (id==='supabase') return client ? user?'ready':'pending' : 'missing'
+    if (id==='dropbox' || id==='openai') return personal?.[id]?'ready':'missing'
     if (!user || !config) return 'pending'
-    if (id==='openai' && !config.admin || id==='blob' && !config.blobAllowed) return 'locked'
-    if (id==='dropbox' && !config.dropboxReady) return 'missing'
-    if (config.sources[id]==='missing') return 'missing'
-    return id==='dropbox' && !chosen?'pending':'ready'
+    if (!config.blobAllowed) return 'locked'
+    return config.sources[id]==='missing'?'missing':'ready'
   }
   function verifyAll() {
     run(async()=>{
       setChecks({})
-      const selected=await verify('supabase')
-      const config=await refreshSettings()
-      await Promise.all(['dropbox','blob','openai'].filter(id=>status(id,config,selected)==='ready')
-        .map(id=>verify(id,selected)))
+      const personal=await browserIntegration('status')
+      setBrowserStatus(personal)
+      const config=user ? await refreshSettings() : null
+      const services=['supabase','dropbox','blob','openai']
+      await Promise.all(services.filter(id=>status(id,config,personal)==='ready').map(id=>verify(id)))
+    })
+  }
+  function updateBrowser(id,action,fields) {
+    run(async()=>{
+      const result=await browserIntegration(action,{...fields,provider:id})
+      setBrowserStatus(previous=>({...previous,[id]:result.connected}))
+      mark(id,result.connected?'ok':'missing',result.message || 'Credencial removida deste navegador.')
+      if (id==='dropbox') window.dispatchEvent(new Event('editup-dropbox-credentials'))
     })
   }
   function update(id,value) {
@@ -220,8 +228,8 @@ function Panel({client,user,openCloud,onWarning}) {
       {billing ? <Billing {...{info,report,busy,update,budget,setBudget}}
         refresh={()=>run(async()=>{setReport(null);setReport((await api(client,'check','reports')).report)})}/> : <>
         <div className="settings-heading">
-          <div><strong>Integrações</strong><small>{user?user.email:'Entre com sua conta para verificar as APIs.'}</small></div>
-          {user ? <button className="btn" onClick={verifyAll} disabled={busy}>
+          <div><strong>Integrações</strong><small>{user?user.email:'Cadastre OpenAI e Dropbox diretamente nesta tela.'}</small></div>
+          {user || browserStatus?.openai || browserStatus?.dropbox ? <button className="btn" onClick={verifyAll} disabled={busy}>
             {busy?<LoaderCircle className="spinning" size={14}/>:<RefreshCw size={14}/>}Verificar todas</button> :
             <button className="btn" onClick={()=>setOpen('supabase')}>{client?'Entrar':'Configurar Supabase'}</button>}
         </div>
@@ -239,7 +247,9 @@ function Panel({client,user,openCloud,onWarning}) {
             </button>
             {expanded && <div className="integration-body">
               {check && <p className={'result '+state}>{check.message} <small>{check.time}</small></p>}
-              {id==='supabase' ? !client ? <p>Defina <code>NEXT_PUBLIC_SUPABASE_URL</code> e <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> na Vercel e gere um novo deploy para ativar o login.</p> :
+              {id==='dropbox' || id==='openai' ? <BrowserCredentials id={id} status={browserStatus} busy={busy}
+                verify={()=>run(()=>verify(id))} update={(action,fields)=>updateBrowser(id,action,fields)}/> :
+                id==='supabase' ? !client ? <p>Defina <code>NEXT_PUBLIC_SUPABASE_URL</code> e <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> na Vercel e gere um novo deploy para ativar o login.</p> :
                 user ? <div className="settings-actions">
                   <button className="btn" disabled={busy} onClick={()=>run(()=>verify(id))}>Verificar conexão</button>
                   <button className="btn" disabled={busy} onClick={openCloud}>Gerenciar espaços</button>
@@ -250,23 +260,11 @@ function Panel({client,user,openCloud,onWarning}) {
                 </div> : <SignIn {...{client,run,busy}}/> :
                 !user ? <button className="btn" onClick={()=>setOpen('supabase')}>Acessar com Supabase</button> :
                 <>
-                  {id==='openai' && <p>A verificação consulta a lista de modelos. Use a aba GPT do copiloto para solicitar propostas.</p>}
                   {id==='blob' && info?.limit>0 && <p>Limite por arquivo de {formatSize(info.limit)}. Selecione “Incluir mídias” ao salvar na nuvem.</p>}
                   {state==='locked' && <p>Acesso restrito. Consulte o administrador do EditUp.IA.</p>}
                   {info && !info.admin && state==='missing' && <p>Peça ao administrador para configurar esta integração no servidor.</p>}
                   {info?.admin && <small>{({panel:'Credenciais salvas no painel',server:'Credenciais do servidor',missing:'Credenciais pendentes'})[info.sources[id]]}</small>}
-                  {id==='dropbox' ? <>
-                    {info && !info.dropboxReady && <p>Configure SUPABASE_SECRET_KEY e EDITUP_DROPBOX_ENCRYPTION_KEY no servidor.</p>}
-                    {spaces.length ? <label>Espaço privado
-                      <select value={space} disabled={busy} onChange={e=>{
-                        setSpace(e.target.value)
-                        setChecks(old=>({...old,dropbox:undefined}))
-                      }}>{spaces.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>
-                    </label> : <button className="btn" onClick={openCloud}>Criar espaço</button>}
-                    {space && status(id)==='ready' && <div className="dropbox">
-                      <Library key={space+info.sources[id]} client={client} space={space} query="" onConnection={(state,text)=>mark(id,state,text)}/>
-                    </div>}
-                  </> : status(id)==='ready' &&
+                  {status(id)==='ready' &&
                     <button className="btn" disabled={busy} onClick={()=>run(()=>verify(id))}><Activity size={14}/>Verificar conexão</button>}
                   <Credentials {...{id,info,busy,update}}/>
                 </>}
@@ -275,7 +273,7 @@ function Panel({client,user,openCloud,onWarning}) {
           </section>
         })}
         <div className="settings-foot"><LockKeyhole size={14}/>
-          <small>{info && !info.admin?'Somente administradores definidos em EDITUP_ADMIN_USER_IDS podem gerenciar chaves.':'As chaves salvas ficam criptografadas no servidor.'}</small>
+          <small>As credenciais locais ficam em cookies criptografados deste navegador.</small>
         </div>
       </>}
     </div>

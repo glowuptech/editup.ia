@@ -3,7 +3,11 @@ import {cloudClient} from '../lib/cloud.mjs'
 import {proposalFor} from '../lib/copilot.mjs'
 import {applyOperation} from '../lib/timeline.mjs'
 
-export default function Copilot({project,clip,at,commit,openCloud}) {
+async function sessionForLegacyKey() {
+  try {return await cloudClient()?.auth.getSession()} catch {return null}
+}
+
+export default function Copilot({project,clip,at,commit,openSettings}) {
   const [prompt,setPrompt]=useState('')
   const [result,setResult]=useState(null)
   const [busy,setBusy]=useState(false)
@@ -19,11 +23,12 @@ export default function Copilot({project,clip,at,commit,openCloud}) {
     setBusy(true)
     setResult(null)
     try {
-      const {data}=await cloudClient()?.auth.getSession() || {}
-      if (!data?.session) throw Error('Entre pelo Supabase para usar o GPT.')
+      const {data}=await sessionForLegacyKey() || {}
+      const headers={'Content-Type':'application/json'}
+      if (data?.session) headers.Authorization='Bearer '+data.session.access_token
       const response=await fetch('/api/copilot',{
         method:'POST',signal:controller.signal,
-        headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
+        headers,
         body:JSON.stringify({prompt})
       })
       const body=await response.json()
@@ -44,7 +49,7 @@ export default function Copilot({project,clip,at,commit,openCloud}) {
     <div className="messages">
       <div className="context">{project.aspect} · {clip?.name || 'Sem seleção'}</div>
       <p className="chat-hint">O GPT recebe o texto do pedido. Revise a proposta antes de aplicar.</p>
-      <button type="button" className="btn" onClick={openCloud}>Conta Supabase</button>
+      <button type="button" className="btn" onClick={openSettings}>Configurar OpenAI</button>
       {result?.message && <p role={result.failed?'alert':'status'}>{result.message}</p>}
       {result?.proposal && <div className="msg assistant-msg">
         <div className="sender">PROPOSTA DO GPT</div>
