@@ -148,3 +148,24 @@ Selecione uma legenda na timeline para editar o texto em **Ajustes manuais**.
 Use **Baixar SRT** ou **Baixar VTT** na aba **Texto** para salvar a faixa em
 um arquivo separado. Essa etapa usa arquivos de legenda existentes. A geração
 por transcrição e a composição no MP4 ainda não estão disponíveis.
+
+## Vídeo → Template
+
+Abra **Biblioteca → Motions → Vídeo → Template** e selecione um vídeo compatível
+com o navegador. Informe o início do trecho e analise até 60 segundos por vez.
+Clique em um tempo sugerido para conferir o quadro. A leitura é local, amostra
+quatro quadros por segundo e sinaliza mudanças bruscas que podem ser cortes.
+
+Ordem de implementação:
+
+1. Análise local e revisão de possíveis cortes (disponível).
+2. Mapa editável das cenas com correção dos cortes, títulos, sobreposições e
+   marcação de transições e eventos sonoros.
+3. Geração de composição Remotion a partir de operações e componentes validados.
+   Adaptação de textos e tempos ao contexto da edição.
+4. Renderização de prévia, comparação com a referência e publicação no catálogo,
+   com exportação do código e mapeamento das mídias substituíveis.
+
+Valide o fluxo com motion puro, selfie com overlays e comercial com montagem.
+Confira os pontos de corte, a legibilidade, o encaixe dos textos e a sincronização
+antes de aprovar a prévia. Para sonorização, use efeitos originais ou licenciados.

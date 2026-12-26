@@ -77,3 +77,6 @@
 .subtitle-review li{padding:6px 0;border-bottom:1px solid var(--border)}
 .subtitle-review p,.caption-overlay{white-space:pre-line;overflow-wrap:anywhere}
 .inspector textarea{width:100%;resize:vertical;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px}
+
+.reference-preview{display:block;width:100%;max-height:36vh;margin:12px 0;background:var(--bg)}
+.reference-cuts{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0}
