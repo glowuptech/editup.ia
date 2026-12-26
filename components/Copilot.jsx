@@ -1,0 +1,72 @@
+import {useEffect,useRef,useState} from 'react'
+import {cloudClient} from '../lib/cloud.mjs'
+import {proposalFor} from '../lib/copilot.mjs'
+import {applyOperation} from '../lib/timeline.mjs'
+
+export default function Copilot({project,clip,at,commit,openCloud}) {
+  const [prompt,setPrompt]=useState('')
+  const [result,setResult]=useState(null)
+  const [busy,setBusy]=useState(false)
+  const request=useRef(null)
+  useEffect(()=>()=>request.current?.abort(),[])
+  const stale=result?.proposal && (result.project!==project || result.selection!==clip?.id)
+
+  async function suggest(event) {
+    event.preventDefault()
+    if (!prompt.trim() || request.current) return
+    const controller=new AbortController()
+    request.current=controller
+    setBusy(true)
+    setResult(null)
+    try {
+      const {data}=await cloudClient()?.auth.getSession() || {}
+      if (!data?.session) throw Error('Entre pelo Supabase para usar o GPT.')
+      const response=await fetch('/api/copilot',{
+        method:'POST',signal:controller.signal,
+        headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
+        body:JSON.stringify({prompt})
+      })
+      const body=await response.json()
+      if (!response.ok) throw Error(body.error)
+      const proposal=proposalFor(body.action,clip,at)
+      if (proposal) applyOperation(project,proposal.op)
+      if (!controller.signal.aborted) setResult(proposal ? {proposal,project,selection:clip?.id} :
+        {message:'Peça uma mudança de formato, uma divisão no cursor ou a remoção do clipe selecionado.'})
+    } catch(error) {
+      if (!controller.signal.aborted) setResult({message:error.message,failed:true})
+    } finally {
+      request.current=null
+      if (!controller.signal.aborted) setBusy(false)
+    }
+  }
+
+  return <>
+    <div className="messages">
+      <div className="context">{project.aspect} · {clip?.name || 'Sem seleção'}</div>
+      <p className="chat-hint">O GPT recebe o texto do pedido. Revise a proposta antes de aplicar.</p>
+      <button type="button" className="btn" onClick={openCloud}>Conta Supabase</button>
+      {result?.message && <p role={result.failed?'alert':'status'}>{result.message}</p>}
+      {result?.proposal && <div className="msg assistant-msg">
+        <div className="sender">PROPOSTA DO GPT</div>
+        <div className="bubble">
+          <p>{result.proposal.label}</p>
+          {stale && <p>A sequência ou a seleção mudou. Solicite uma nova proposta.</p>}
+          <div className="settings-actions">
+            <button className="btn primary" disabled={stale} onClick={()=>{
+              if (!stale && commit(result.proposal.op)) setResult({message:'Alteração aplicada. Você pode desfazer no editor.'})
+            }}>Aplicar proposta</button>
+            <button className="btn" onClick={()=>setResult(null)}>Descartar</button>
+          </div>
+        </div>
+      </div>}
+    </div>
+    <form className="composer" onSubmit={suggest}>
+      <div className="chat-entry">
+        <textarea aria-label="Pedido para o GPT" placeholder="Ex.: deixe o vídeo no formato quadrado"
+          value={prompt} onChange={event=>setPrompt(event.target.value)} maxLength={1200} required/>
+        <button className="send" disabled={busy || !prompt.trim()} aria-label="Pedir proposta ao GPT">↑</button>
+      </div>
+      <small role="status">{busy?'Aguardando proposta…':'GPT · consultas usam a cota da API OpenAI'}</small>
+    </form>
+  </>
+}

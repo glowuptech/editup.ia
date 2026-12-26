@@ -250,7 +250,7 @@ function Panel({client,user,openCloud,onWarning}) {
                 </div> : <SignIn {...{client,run,busy}}/> :
                 !user ? <button className="btn" onClick={()=>setOpen('supabase')}>Acessar com Supabase</button> :
                 <>
-                  {id==='openai' && <p>A verificação consulta a lista de modelos. O copiloto ainda usa comandos locais.</p>}
+                  {id==='openai' && <p>A verificação consulta a lista de modelos. Use a aba GPT do copiloto para solicitar propostas.</p>}
                   {id==='blob' && info?.limit>0 && <p>Limite por arquivo de {formatSize(info.limit)}. Selecione “Incluir mídias” ao salvar na nuvem.</p>}
                   {state==='locked' && <p>Acesso restrito. Consulte o administrador do EditUp.IA.</p>}
                   {info && !info.admin && state==='missing' && <p>Peça ao administrador para configurar esta integração no servidor.</p>}

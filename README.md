@@ -19,7 +19,7 @@ O protótipo visual está em `design/`. O blueprint completo v1.1 está em `docs
 
 ## Implementado nesta entrega
 - Importação local de mídia, inserção na sequência, seleção, reprodução, cursor, divisão, remoção, propriedades, undo, formatos 9:16, 16:9 e 1:1.
-- Chat com parser local de comandos determinados (não é uma integração GPT).
+- Chat com comandos locais e aba GPT para propostas de edição revisáveis.
 - Templates declarativos JSON com exemplo em `examples/`; não executa código de terceiros.
 - Exportação do estado JSON; MP4 por FFmpeg para sequência contínua de cortes de vídeo local, sem composição de overlays, efeitos, ou trilha separada. A rota valida os limites e rejeita recursos que não suporta.
 - Dropbox opcional com OAuth, uma pasta por espaço privado, navegação paginada e importação de cópias de mídia por revisão.
@@ -102,7 +102,7 @@ Use a base Next.js existente. Para a próxima rodada visual, refine o diálogo d
 Abra a engrenagem no editor e entre com sua conta Supabase. Em **Conexões**,
 você pode verificar o acesso ao Supabase e ao Vercel Blob e conectar uma pasta
 do Dropbox ao seu espaço. Administradores podem configurar e verificar a chave
-de API da OpenAI. O copiloto ainda usa os comandos locais.
+de API da OpenAI e usar a aba GPT do copiloto.
 
 Para habilitar a edição de credenciais pelo painel:
 
@@ -123,3 +123,16 @@ do projeto OpenAI, ou defina `OPENAI_ADMIN_KEY` e `EDITUP_OPENAI_PROJECT_ID`
 no servidor. A consulta mostra tokens de completions e custos do mês em USD
 para esse projeto. O limite de aviso fica neste navegador e é avaliado quando
 você atualiza os dados. Faturas e pagamentos ficam nos portais dos provedores.
+
+## Propostas de edição com GPT
+
+Entre com uma conta de `EDITUP_ADMIN_USER_IDS` e configure a chave de API da
+OpenAI no painel ou via `OPENAI_API_KEY`. A aba **GPT** envia somente o texto
+digitado à API. Pedidos podem gerar uma proposta de proporção, divisão no cursor
+ou remoção da seleção. Revise a ação e clique em **Aplicar proposta**. Use
+**Desfazer** para reverter. A divisão usa a posição do cursor no momento do
+pedido. Se a seleção ou a timeline mudar, gere outra proposta.
+
+O modelo inicial é `gpt-4.1-mini`. Use `EDITUP_OPENAI_MODEL` para selecionar
+outro modelo com suporte a saídas estruturadas na API Responses. As consultas
+usam a cota do projeto OpenAI. Este fluxo ainda não analisa áudio ou vídeo.
