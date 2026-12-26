@@ -1,7 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
 import {usePreview} from './usePreview';
-import {Settings,Film,Sparkles,Files,FolderOpen,Upload,Plus,Download,Undo2,Play,Pause,SkipBack,SkipForward,
+import {Settings,Save,Film,Sparkles,Files,FolderOpen,Upload,Plus,Download,Undo2,Play,Pause,SkipBack,SkipForward,
   ChevronLeft,ChevronRight,Captions,Maximize,Music2,Cloud,ImagePlus,Scissors,Trash2,MousePointer2,
   RotateCcw,ArrowUp,Search,Eye,EyeOff,Lock,LockOpen,Bot,MessageSquare,Copy,Clapperboard,CodeXml} from 'lucide-react'
 import Projects from './Projects';
@@ -99,8 +99,11 @@ export default function Editor(){
  const [warning,setWarning]=useState(false)
  const [projectsOpen,showProjects]=useState(false)
  const [startCloud,setStartCloud]=useState(false)
- function openProjects(cloud){
+ const [saveOnly,setSaveOnly]=useState(false)
+ const [saved,setSaved]=useState(null)
+ function openProjects(cloud,onlySave=false){
    setStartCloud(cloud)
+   setSaveOnly(onlySave)
    setPlaying(false)
    showProjects(true)
  }
@@ -110,13 +113,26 @@ export default function Editor(){
    finally {setImporting(n=>n-1)}
  }
  const [importing,setImporting]=useState(0)
- function openSession(data){
+ const isSaved=saved?.project===project && saved.assets===assets && saved.installed===installed
+ const saveLabel=isSaved ? saved.label : empty&&!assets.length&&!saved?'Novo':'Não salvo'
+ useEffect(()=>{
+   function shortcut(event){
+     if(!(event.metaKey||event.ctrlKey)||event.altKey||event.key.toLowerCase()!=='s')return
+     if(document.querySelector('dialog[open], .modal.open'))return
+     event.preventDefault()
+     if(!importing)openProjects(false,true)
+   }
+   window.addEventListener('keydown',shortcut)
+   return ()=>window.removeEventListener('keydown',shortcut)
+ },[importing])
+ function openSession(data,fromSaved=true){
    preview.clear()
    const restored=data.assets.map(asset=>({...asset,url:URL.createObjectURL(asset.file)}))
    original.current.forEach(URL.revokeObjectURL)
    original.current=restored.map(asset=>asset.url)
    history.current=[]
    setAssets(restored)
+   setSaved(fromSaved?{project:data.project,assets:restored,installed:data.installed,label:'Versão aberta'}:null)
    setPlaying(false)
    setProject(data.project)
    setAt(data.at)
@@ -134,7 +150,7 @@ export default function Editor(){
  }
  function reset(){
    if(confirm('Iniciar um projeto vazio? Alterações não salvas serão perdidas.'))
-     openSession({project:createProject(false),assets:[],at:0,selected:null,installed})
+     openSession({project:createProject(false),assets:[],at:0,selected:null,installed},false)
  }
  function seek(f){if(empty)return;setAt(Math.max(0,Math.min(total-1,Math.round(f))))}
  useEffect(()=>{if(!playing)return;let token;last.current=null;let frac=0;const tick=(now)=>{if(last.current!==null){frac+=Math.min(100,now-last.current)*FPS/1000;const step=Math.floor(frac);frac-=step;if(step)setAt(f=>{if(f+step>=total){setPlaying(false);return total-1}return f+step})}last.current=now;token=requestAnimationFrame(tick)};token=requestAnimationFrame(tick);return()=>cancelAnimationFrame(token)},[playing,total]);
@@ -206,25 +222,36 @@ export default function Editor(){
  <header className="header">
    <div className="brand"><span className="mark"><Film size={19} aria-hidden="true"/></span><span>EditUp<span className="brand-dot">.IA</span></span></div>
    <div className="sep"/>
-   <div className="project"><strong>{project.name}</strong><small>Sequência principal · {project.aspect}</small></div>
-   <button className="btn" disabled={!!importing} onClick={()=>openProjects(false)}><FolderOpen size={15} aria-hidden="true"/>Projetos</button>
- {projectsOpen && <Projects startCloud={startCloud} session={{project,assets,installed,at,selected}}
+   <div className="project"><strong>{project.name}</strong><small>{project.aspect} <span aria-hidden="true">·</span> <span className={'save-state'+(isSaved?' saved':'')}>{saveLabel}</span></small></div>
+   <div className="header-actions" role="group" aria-label="Ações do projeto">
+     <div className="action-cluster">
+       <button className="btn" disabled={!!importing} onClick={()=>openProjects(false)}><FolderOpen size={15} aria-hidden="true"/>Projetos</button>
+       <button className="btn compact-action" title="Novo projeto" aria-label="Novo" disabled={!!importing} onClick={reset}><Plus size={17} aria-hidden="true"/></button>
+     </div>
+     <div className="action-cluster action-cluster-save">
+       <button className="btn primary save-project" disabled={!!importing} onClick={()=>openProjects(false,true)}><Save size={16} aria-hidden="true"/>Salvar projeto</button>
+       <button className="btn export-project" disabled={empty&&!assets.length} onClick={()=>{setModal(true);setError('')}}><Download size={16} aria-hidden="true"/>Exportar</button>
+     </div>
+     <button className={'settings-trigger'+(warning?' attention':'')} aria-label="Configurações" aria-haspopup="dialog"
+       title={warning?'Configurações · avisos pendentes':'Configurações'} onClick={()=>{setPlaying(false);setSettingsOpen(true)}}>
+       <Settings size={18} aria-hidden="true"/>
+     </button>
+   </div>
+ </header>
+ {projectsOpen&&<Projects startCloud={startCloud} saveOnly={saveOnly} session={{project,assets,installed,at,selected}}
    onClose={()=>showProjects(false)} onOpen={openSession}
-   onSaved={(name,cloud)=>{setProject({...project,name});showProjects(false);inform(cloud?'Versão salva na nuvem.':'Versão salva neste navegador.')}}/>}<div className="spacer"/>
- <button className={'settings-trigger'+(warning?' attention':'')} aria-label="Configurações" aria-haspopup="dialog"
-   title={warning?'Configurações · avisos pendentes':'Configurações'} onClick={()=>{setPlaying(false);setSettingsOpen(true)}}>
-   <Settings size={18} aria-hidden="true"/>
- </button>
+   onSaved={(name,cloud)=>{
+     const savedProject={...project,name}
+     setProject(savedProject)
+     const label=cloud?'Salvo na nuvem':'Salvo neste navegador'
+     setSaved({project:savedProject,assets,installed,label})
+     showProjects(false)
+     inform(label+'.')
+   }}/>}
  {referenceOpen&&<ReferenceVideo onClose={()=>setReferenceOpen(false)}/>}
  {workflow&&<EditingWorkflow initial={workflow} {...{project,assets}} onClose={()=>setWorkflow(null)} onApply={applyWorkflow}/>}
  {settingsOpen&&<SettingsDialog onClose={()=>setSettingsOpen(false)} onWarning={setWarning}
    openCloud={()=>{setSettingsOpen(false);openProjects(true)}}/>}
- <button className="btn" onClick={undo}><Undo2 size={15} aria-hidden="true"/>Desfazer</button>
- <button className="btn" disabled={!!importing} onClick={reset}><Plus size={16} aria-hidden="true"/>Novo</button>
- <button className="btn primary" disabled={empty && !assets.length} onClick={()=>{setModal(true);setError('')}}>
-   <Download size={16} aria-hidden="true"/>Exportar
- </button>
- </header>
  <main className="workspace">
  {subtitleDraft&&<SubtitleImport draft={subtitleDraft}
    error={subtitleDraft.project!==project?'A sequência mudou. Abra o arquivo novamente.':subtitleDraft.error}
@@ -271,7 +298,7 @@ export default function Editor(){
       onChange={e=>property(key,Number(e.target.value))}/><output>{prop[key]}%</output>
   </label>)}
 </>}<label>Texto{clipTrack?.type==='caption'?<textarea rows={3} maxLength={1000} value={prop.text} onChange={e=>property('text',e.target.value)}/>:<input type="text" value={prop.text} onChange={e=>property('text',e.target.value)}/>}</label>{[['Escala','scale',70,140,'%'],['Opacidade','opacity',20,100,'%'],['Desfoque','blur',0,12,' px'],['Posição X','posX',-25,25,'%'],['Volume','volume',0,100,'%']].filter(([,key])=>clipTrack?.type==='audio'?key==='volume':key!=='volume'||!clip.audioSeparated).map(([name,key,min,max,unit])=><label key={key}>{name}<input type="range" min={min} max={max} value={prop[key]} aria-label={name} onChange={e=>property(key,Number(e.target.value))}/><output>{prop[key]}{unit}</output></label>)}<label>Cor <input type="color" value={prop.color} onChange={e=>property('color',e.target.value)}/></label></div><div className="effect-group"><div className="effect-subtitle">Curva <select value={prop.easing} onChange={e=>property('easing',e.target.value)}><option value="ease-in-out">Suave</option><option value="linear">Linear</option><option value="ease-out">Desaceleração</option><option value="ease-in">Aceleração</option></select></div><svg className="curve" viewBox="0 0 220 58"><path d="M0 14H220 M0 29H220 M0 44H220 M55 0V58 M110 0V58 M165 0V58" stroke="#2d3542" fill="none"/><path d={curves[prop.easing]} stroke="#a6e9cf" strokeWidth="2" fill="none"/></svg></div></>:<p className="empty">Selecione um clipe para editar suas propriedades.</p>}</div></StudioPanel><StudioPanel id="code" active={studioTab} className="code-pane"><div className="code-head"><strong><CodeXml size={15} aria-hidden="true"/> Código da cena</strong><button onClick={()=>navigator.clipboard.writeText(getRenderCode(project,clip)).then(()=>inform('Código copiado.')).catch(()=>inform('Não foi possível copiar.'))}><Copy size={14} aria-hidden="true"/>Copiar</button></div><pre className="code-block">{getRenderCode(project,clip)}</pre><div className="code-note">Representação da composição</div></StudioPanel></StudioTabs>
- <section className="monitor"><div className="monitorbar"><strong><Film size={15} aria-hidden="true"/>Monitor de programa</strong><div className="monitor-controls"><span className="toolbar-optional">{sizes[project.aspect]}</span><select aria-label="Proporção" value={project.aspect} onChange={e=>commit({type:'aspect',value:e.target.value})}>{Object.keys(sizes).map(x=><option key={x}>{x}</option>)}</select>{preview.label?<button className="preview-toggle" onClick={preview.toggle} title="A prévia leve é temporária. Salvar e exportar usa o arquivo original.">{preview.label}</button>:<span className="mini-status">Prévia local</span>}</div></div><div className="stage-space"><div className="stage" ref={stage} data-aspect={project.aspect} style={{background:'#0b0e11'}}>
+ <section className="monitor"><div className="monitorbar"><strong><Film size={15} aria-hidden="true"/>Monitor de programa</strong><div className="monitor-controls"><span className="toolbar-optional">{sizes[project.aspect]}</span><select aria-label="Proporção" value={project.aspect} onChange={e=>commit({type:'aspect',value:e.target.value})}>{Object.keys(sizes).map(x=><option key={x}>{x}</option>)}</select>{preview.label?<button className="preview-toggle" onClick={preview.toggle} title="A prévia leve é temporária. Salvar e exportar usa o arquivo original.">{preview.label}</button>:<span className="mini-status">Prévia local</span>}</div></div><div className="stage-space"><div className="stage" ref={stage} data-aspect={project.aspect}>
  {[...visuals].reverse().map(layer=>{
    const asset=assets.find(item=>item.id===layer.assetId),props=getProps(layer)
    const url=layer.id===v?.id?preview.url:asset?.url
@@ -313,7 +340,7 @@ export default function Editor(){
  <section className="timeline"><div className="timeline-toolbar"><strong><Clapperboard size={15} aria-hidden="true"/>Timeline</strong><button className="tool active" onClick={()=>inform('Clique em um clipe para selecionar.')}><MousePointer2 size={14} aria-hidden="true"/>Seleção</button><button className="tool" disabled={!clip} onClick={()=>commit({type:'split',id:selected,at})}><Scissors size={14} aria-hidden="true"/>Dividir</button><button className="tool" disabled={!clip} onClick={()=>commit({type:'delete',id:selected})}><Trash2 size={14} aria-hidden="true"/>Excluir</button><span className="vsep"/><button className="tool" aria-label="Desfazer timeline" title="Desfazer" onClick={undo}><Undo2 size={15} aria-hidden="true"/></button>
  <select className="track-add" aria-label="Adicionar faixa" value="" onChange={e=>{if(e.target.value)createTrack(e.target.value)}}>
    <option value="">＋ Faixa</option><option value="video">Vídeo</option><option value="audio">Áudio</option><option value="motion">Motion / efeitos</option>
- </select><div className="spacer"/><span className="toolbar-optional" style={{fontSize:10,color:'var(--muted)'}}>Zoom</span><input className="slider" type="range" min="100" max="300" value={zoom} aria-label="Zoom timeline" onChange={e=>setZoom(Number(e.target.value))}/></div><div className="timeline-main"><div className="tracklabels"><div className="rulerlabel mono">SEQUÊNCIA</div>{project.tracks.map(t=><div className="tracklabel" key={t.id}><span className="dot" style={{background:t.color}}/><button className={'track-target '+(insertionTrack(t.type)?.id===t.id?'active':'')}
+ </select><span className="timeline-zoom-label">Zoom</span><input className="slider" type="range" min="100" max="300" value={zoom} aria-label="Zoom timeline" onChange={e=>setZoom(Number(e.target.value))}/></div><div className="timeline-main"><div className="tracklabels"><div className="rulerlabel mono">SEQUÊNCIA</div>{project.tracks.map(t=><div className="tracklabel" key={t.id}><span className="dot" style={{background:t.color}}/><button className={'track-target '+(insertionTrack(t.type)?.id===t.id?'active':'')}
  title={'Inserir em '+t.name} aria-label={'Inserir em '+t.name} aria-pressed={insertionTrack(t.type)?.id===t.id}
  onClick={()=>setTargets(old=>({...old,[t.type]:t.id}))}>{t.name}</button><button className="mute" aria-label={'Ocultar '+t.name} onClick={()=>commit({type:'track',id:t.id,key:'mute'})}>{t.mute?<EyeOff size={13} aria-hidden="true"/>:<Eye size={13} aria-hidden="true"/>}</button><button className="lock" aria-label={'Bloquear '+t.name} onClick={()=>commit({type:'track',id:t.id,key:'lock'})}>{t.lock?<Lock size={13} aria-hidden="true"/>:<LockOpen size={13} aria-hidden="true"/>}</button></div>)}</div><div className="timeline-scroll"><div className="timegrid" style={{width:zoom+'%'}}><div className="ruler mono" onClick={e=>{let r=e.currentTarget.getBoundingClientRect();seek((e.clientX-r.left)/r.width*total)}}>{Array.from({length:empty?1:10},(_,i)=><span key={i}>{format(Math.round(total*i/9)).slice(3)}</span>)}</div>{project.tracks.map(t=><div key={t.id} className="track" style={{opacity:t.mute?.35:1}} onClick={e=>{let r=e.currentTarget.getBoundingClientRect();seek((e.clientX-r.left)/r.width*total)}}>{project.clips.filter(c=>c.track===t.id).map(c=><button key={c.id} className={'clip '+t.type+(selected===c.id?' selected':clip?.linkId&&clip.linkId===c.linkId?' linked':'')} style={{left:100*c.start/total+'%',width:'calc('+100*c.length/total+'% - 3px)'}} onClick={e=>{e.stopPropagation();setSelected(c.id);seek(c.start)}} onDoubleClick={()=>setStudioTab('adjustments')}>{t.type==='video'&&<span className="filmstrip"/>}<span className="clabel">{c.name}</span>{t.type==='video'&&<small>{sec(c.length).toFixed(1)}s</small>}</button>)}</div>)}<div className="playhead" style={{left:100*at/total+'%'}}/></div></div></div></section>
  <footer className="status"><span><span className="online">●</span> Edição não destrutiva</span><span>{FPS} fps · {project.aspect} · {format(empty?0:total)}</span><span>EditUp.IA / v0.2</span></footer>

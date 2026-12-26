@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {dragPane,fitPanes,paneMinimums,readWorkspaceLayout,timelineHeight} from '../lib/workspace-layout.mjs'
+import {dragPane,fitPanes,paneMinimums,readWorkspaceLayout,timelineHeight,defaultTimelineHeight} from '../lib/workspace-layout.mjs'
 
 test('drag resizes adjacent panels while preserving total width and minimum dimensions',()=>{
   const widths=[220,460,600]
@@ -19,5 +19,7 @@ test('saved dimensions are validated and timeline resizing keeps room for the pa
   const layout={ratios:[0.2,0.35,0.45],timeline:250}
   assert.deepEqual(readWorkspaceLayout({getItem:()=>JSON.stringify(layout)}),layout)
   assert.equal(timelineHeight(2000,650),313)
-  assert.equal(timelineHeight(10,650),140)
+  assert.equal(timelineHeight(10,650),180)
+  assert.equal(defaultTimelineHeight(900),306)
+  assert.equal(defaultTimelineHeight(650),260)
 })

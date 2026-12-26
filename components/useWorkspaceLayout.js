@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {dragPane,fitPanes,paneMinimums,timelineMinimum,readWorkspaceLayout,saveWorkspaceLayout,timelineHeight} from '../lib/workspace-layout.mjs'
+import {dragPane,fitPanes,paneMinimums,timelineMinimum,readWorkspaceLayout,saveWorkspaceLayout,timelineHeight,defaultTimelineHeight} from '../lib/workspace-layout.mjs'
 
 export function useWorkspaceLayout() {
   const app=useRef(null)
@@ -42,9 +42,11 @@ export function useWorkspaceLayout() {
 
   const style={}
   const widths=size.width>0 && layout.ratios ? fitPanes(layout.ratios,size.width) : null
-  const timeline=size.height>0 ? timelineHeight(layout.timeline ?? 208,size.height) : 208
+  const timeline=size.height>0
+    ? layout.timeline?timelineHeight(layout.timeline,size.height):defaultTimelineHeight(size.height)
+    : 280
   if (widths) style['--workspace-columns']=widths.map(value=>value+'px').join(' ')
-  if (size.height>0 && layout.timeline) style['--workspace-timeline']=timeline+'px'
+  if (size.height>0) style['--workspace-timeline']=timeline+'px'
 
   function accessibleValue(index) {
     if (index===2) return {min:timelineMinimum,max:timelineHeight(Infinity,size.height),now:timeline}

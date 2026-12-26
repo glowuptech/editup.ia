@@ -6,7 +6,7 @@ const CloudProjects = dynamic(() => import('./CloudProjects'), {
   loading: () => <p>Carregando opções da nuvem…</p>
 })
 
-export default function Projects({session, onClose, onOpen, onSaved, startCloud=false}) {
+export default function Projects({session, onClose, onOpen, onSaved, startCloud=false, saveOnly=false}) {
   const [cloud,setCloud] = useState(startCloud)
   const dialog = useRef(null)
   const [name, setName] = useState(session.project.name)
@@ -31,13 +31,13 @@ export default function Projects({session, onClose, onOpen, onSaved, startCloud=
   async function refresh() { setRows(await listVersions()) }
   useEffect(() => {
     dialog.current.showModal()
-    run(refresh)
+    if (!saveOnly) run(refresh)
   }, [])
 
-  return <dialog className="versions" ref={dialog} aria-label="Projetos"
+  return <dialog className="versions" ref={dialog} aria-label={saveOnly?"Salvar projeto":"Projetos"}
     onCancel={e => busy ? e.preventDefault() : onClose()}>
     <div className="version-row">
-      <h2>Projetos</h2>
+      <h2>{saveOnly?"Salvar projeto":"Projetos"}</h2>
       <button disabled={busy} onClick={onClose} aria-label="Fechar">✕</button>
     </div>
     <div className="project-tabs">
@@ -53,13 +53,13 @@ export default function Projects({session, onClose, onOpen, onSaved, startCloud=
         onSaved(name.trim())
       })
     }}>
-      <input aria-label="Nome do projeto" value={name} maxLength={60} required
+      <input autoFocus={saveOnly} aria-label="Nome do projeto" value={name} maxLength={60} required
         onChange={e => setName(e.target.value)} />
       <button className="btn primary" disabled={busy || !name.trim()}>Salvar versão</button>
     </form>
     {error && <p role="alert" className="error">{error}</p>}
-    {rows?.length === 0 && <p>Nenhuma versão salva.</p>}
-    {rows?.map(row => <div className="version-row" key={row.id}>
+    {!saveOnly && rows?.length === 0 && <p>Nenhuma versão salva.</p>}
+    {!saveOnly && rows?.map(row => <div className="version-row" key={row.id}>
       <div><strong>{row.name}</strong><br/>
         <small>{new Date(row.date).toLocaleString('pt-BR')} · {row.aspect} · {row.count} clipes</small>
       </div>

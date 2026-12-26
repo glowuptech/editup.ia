@@ -1,6 +1,6 @@
 # EditUp.IA — base do MVP
 
-Editor de vídeo assistido por IA, com orientação para vídeos verticais, horizontais e longos. Base Next.js/React para iniciar no Codex. No desktop, o espaço de edição tem a biblioteca à esquerda, abas para Copiloto, Ajustes e Código no centro, monitor à direita e timeline abaixo da biblioteca e das ferramentas. Dê duplo clique em um clipe para abrir seus ajustes.
+Editor de vídeo assistido por IA, com orientação para vídeos verticais, horizontais e longos. Base Next.js/React para iniciar no Codex. No desktop, o espaço de edição tem a biblioteca à esquerda, abas para Copiloto, Ajustes e Código no centro, monitor à direita e timeline em toda a largura da área de edição. Dê duplo clique em um clipe para abrir seus ajustes.
 ![Editor do EditUp.IA ao iniciar um projeto vazio](docs/EditUp-IA.png)
 
 
@@ -89,7 +89,7 @@ A conexão acompanha a pasta pelo ID. A API verifica o usuário, o espaço, a co
 
 ## Versões locais
 
-Use **Projetos → Salvar versão** antes de sair. Cada versão inclui a sequência, o cursor, a seleção, os templates instalados e uma cópia da biblioteca em IndexedDB. Abra pelo mesmo navegador, perfil e origem. Cada gravação consome espaço adicional. Guarde os originais separadamente. O chat e o histórico de desfazer são temporários. **Novo** limpa a sessão ativa e mantém as versões salvas.
+Use **Salvar projeto** no cabeçalho ou Ctrl/Cmd+S antes de sair. Escolha o nome e confirme em **Salvar versão**. Abra as versões salvas em **Projetos**. Cada versão inclui a sequência, o cursor, a seleção, os templates instalados e uma cópia da biblioteca em IndexedDB. Abra pelo mesmo navegador, perfil e origem. Cada gravação consome espaço adicional. Guarde os originais separadamente. O chat e o histórico de desfazer são temporários. **Novo** limpa a sessão ativa e mantém as versões salvas.
 
 Para reproduzir a validação, execute `npm ci`, `npm test`, `npm run build` e `npm start`. Em outro terminal rode `python tests/smoke.py` com Playwright para Python, Chromium em /usr/bin/chromium e FFmpeg instalado. O teste usa um perfil temporário e verifica importação, gravação, recarga, abertura, exportação e exclusão.
 
