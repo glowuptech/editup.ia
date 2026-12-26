@@ -17,7 +17,7 @@ export async function POST(request) {
   if (!jwt) return json({error:'Entre na sua conta para acessar a mídia.'},401)
   const token = process.env.BLOB_READ_WRITE_TOKEN
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   const limit = Number(process.env.EDITUP_BLOB_MAX_BYTES || defaultLimit)
   if (!token || !url || !key || !Number.isSafeInteger(limit) || limit<1 || limit>5e12) {
     return json({error:'Configure o Vercel Blob privado e o Supabase no servidor.'},503)
