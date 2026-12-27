@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {POST as settings} from '../app/api/browser-integrations/route.js'
 import {POST as copilot} from '../app/api/copilot/route.js'
 import {credentialCookie} from '../lib/browser-integrations.mjs'
+import {saveBrowserIntegration} from '../lib/browser-integrations-client.mjs'
 
 const origin='https://editup.invalid'
 function request(body,{cookie,site=origin}={}) {
@@ -75,4 +76,33 @@ test('local HTTP credentials keep a same-site cookie',()=>{
     {key:'sk-project-test'},key)
   assert.match(cookie,/SameSite=Strict/)
   assert.doesNotMatch(cookie,/; Secure|; Partitioned/)
+})
+
+test('credential save confirms the Preview can read the browser cookie',async t=>{
+  const requests=[]
+  t.mock.method(globalThis,'fetch',async (_input,options)=>{
+    requests.push({body:JSON.parse(options.body),credentials:options.credentials})
+    return requests.length===1
+      ? Response.json({connected:true,message:'Chave verificada.'})
+      : Response.json({ready:true,openai:true,dropbox:false})
+  })
+  const saved=await saveBrowserIntegration({provider:'openai',token:'test-only-key'})
+  assert.equal(saved.status.openai,true)
+  assert.deepEqual(requests.map(item=>item.body.action),['save','status'])
+  assert.ok(requests.every(item=>item.credentials==='include'))
+})
+
+test('credential save reports when the Preview cannot read the browser cookie',async t=>{
+  let requestCount=0
+  t.mock.method(globalThis,'fetch',async ()=>{
+    requestCount++
+    return requestCount===1
+      ? Response.json({connected:true,message:'Chave verificada.'})
+      : Response.json({ready:true,openai:false,dropbox:false})
+  })
+  await assert.rejects(
+    saveBrowserIntegration({provider:'openai',token:'test-only-key'}),
+    /não ficou disponível neste Preview/
+  )
+  assert.equal(requestCount,2)
 })
