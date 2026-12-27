@@ -7,7 +7,7 @@ import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs'
 import {credentialCookie} from '../lib/browser-integrations.mjs'
 import {legacyVolumeFromDecibels} from '../lib/speech-edit.mjs'
 import {phrasesFromWords,retakeCandidates,approvedRetakes,plannedPhraseCuts,protectedPauses,reviewPosition} from '../lib/montage-analysis.mjs'
-import {POST} from '../app/api/editing-skills/route.js'
+import {POST,detectSilenceIfAvailable} from '../app/api/editing-skills/route.js'
 
 test('editing requests select the specialist and preserve ordinary editor commands',()=>{
   assert.equal(skillForPrompt('Remova os erros de gravação'), 'montage')
@@ -54,6 +54,11 @@ test('audio preprocessing encodes a mono WAV and suggests only sustained quiet r
   assert.equal(wave.type,'audio/wav')
   assert.equal(new DataView(buffer).getUint32(24,true),16000)
   assert.equal(buffer.byteLength,64044)
+})
+
+test('silence analysis is optional and does not stop speech transcription',async()=>{
+  assert.deepEqual(await detectSilenceIfAvailable(new Blob(),async()=>[{start:1,end:2}]),[{start:1,end:2}])
+  assert.deepEqual(await detectSilenceIfAvailable(new Blob(),async()=>{throw Error('FFmpeg unavailable')}),[])
 })
 
 test('the speech endpoint requires access and returns timestamped segments without provider secrets',async t=>{
