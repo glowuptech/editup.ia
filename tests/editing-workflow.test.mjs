@@ -87,6 +87,26 @@ test('the speech endpoint requires access and returns timestamped segments witho
   assert.ok(answer.silence.some(item=>item.end-item.start>1.5))
 })
 
+test('unexpected editing failures log only their stage and a redacted error message',async t=>{
+  const previous=process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
+  process.env.EDITUP_BROWSER_INTEGRATIONS_KEY='78'.repeat(32)
+  t.after(()=>{
+    if(previous===undefined)delete process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
+    else process.env.EDITUP_BROWSER_INTEGRATIONS_KEY=previous
+  })
+  const url='https://editup.invalid/api/editing-skills'
+  const cookie=credentialCookie(new Request(url),'openai',{key:'sk-workflow-test'}).split(';')[0]
+  const entries=[]
+  t.mock.method(globalThis,'fetch',async()=>{throw new TypeError('synthetic failure')})
+  t.mock.method(console,'error',(...args)=>entries.push(args))
+  const result=await POST(new Request(url,{method:'POST',headers:{Cookie:cookie,Origin:'https://editup.invalid','Content-Type':'application/json'},
+    body:JSON.stringify({action:'planMontage',phrases:[{id:0,start:0,end:20,text:'fala privada'}]})}))
+  assert.equal(result.status,502)
+  assert.equal(entries[0][0],'[editing-skills] request failed')
+  assert.deepEqual(entries[0][1],{stage:'montage analysis',name:'TypeError',message:'synthetic failure',status:undefined})
+  assert.ok(!JSON.stringify(entries).includes('fala privada'))
+})
+
 test('the editing specialist reviews every timed phrase with structured output',async t=>{
   const previous=process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
   process.env.EDITUP_BROWSER_INTEGRATIONS_KEY='56'.repeat(32)
