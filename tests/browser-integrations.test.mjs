@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {POST as settings} from '../app/api/browser-integrations/route.js'
 import {POST as copilot} from '../app/api/copilot/route.js'
+import {credentialCookie} from '../lib/browser-integrations.mjs'
 
 const origin='https://editup.invalid'
 function request(body,{cookie,site=origin}={}) {
@@ -46,7 +47,7 @@ test('signed-out users verify their own keys and use GPT and Dropbox without Sup
   const keySaved=await settings(request({action:'save',provider:'openai',token:key}))
   assert.equal(keySaved.status,200)
   const keyCookie=keySaved.headers.get('set-cookie')
-  assert.match(keyCookie,/HttpOnly.*SameSite=Strict.*Secure/)
+  assert.match(keyCookie,/HttpOnly.*SameSite=None.*Secure.*Partitioned/)
   assert.ok(!keyCookie.includes(key))
   assert.ok(!(await keySaved.text()).includes(key))
   const openai=keyCookie.split(';')[0]
@@ -66,4 +67,12 @@ test('signed-out users verify their own keys and use GPT and Dropbox without Sup
   assert.equal(await download.text(),'take')
   const reset=await settings(request({action:'reset',provider:'dropbox'},options))
   assert.match(reset.headers.get('set-cookie'),/^editup_browser_dropbox=;.*Max-Age=0/)
+})
+
+test('local HTTP credentials keep a same-site cookie',()=>{
+  const key=Buffer.alloc(32,18)
+  const cookie=credentialCookie(new Request('http://localhost:3000/api/browser-integrations'),'openai',
+    {key:'sk-project-test'},key)
+  assert.match(cookie,/SameSite=Strict/)
+  assert.doesNotMatch(cookie,/; Secure|; Partitioned/)
 })
