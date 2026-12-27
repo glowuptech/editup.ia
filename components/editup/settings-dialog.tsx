@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { BrainCircuit, Cloud, CreditCard, KeyRound, Loader2, Settings2, ShieldCheck } from 'lucide-react'
 import { useEditor } from '@/lib/editup/store'
-import { browserIntegration } from '@/lib/browser-integrations-client.mjs'
+import { browserIntegration, saveBrowserIntegration } from '@/lib/browser-integrations-client.mjs'
 import { Modal } from './ui-kit'
 
 type Provider = 'openai' | 'dropbox'
@@ -23,8 +23,8 @@ export function SettingsDialog() {
     const data=Object.fromEntries(new FormData(form))
     setBusy(id);setError('');setMessage('')
     try{
-      const result=await browserIntegration('save',{provider:id,...data})
-      setStatus(s=>s?{...s,[id]:result.connected}:s)
+      const {result,status:confirmed}=await saveBrowserIntegration({provider:id,...data}) as {result:{message?:string};status:Status}
+      setStatus(confirmed)
       setMessage(result.message||`${labels[id]} conectado.`)
       form.reset()
       if(id==='dropbox') window.dispatchEvent(new Event('editup-dropbox-credentials'))
