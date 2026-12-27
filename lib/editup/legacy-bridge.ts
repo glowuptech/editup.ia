@@ -1,5 +1,6 @@
 import { type Clip, type Track, makeProps } from './types'
 import type { MediaAsset } from './store'
+import { legacyVolumeFromDecibels } from '../speech-edit.mjs'
 const f = (sec:number) => Math.round(sec*30)
 
 export function toLegacy({name,aspect,clips,tracks}: {name:string;aspect:string;clips:Clip[];tracks:Track[]}) {
@@ -7,7 +8,7 @@ export function toLegacy({name,aspect,clips,tracks}: {name:string;aspect:string;
     tracks:tracks.map(t=>({id:t.id,name:t.name,type:t.kind==='subtitle'?'caption':t.kind,lock:t.locked,mute:t.muted||t.hidden,color:'#a99bf5'})),
     clips:clips.map(c=>({id:c.id,track:c.trackId,assetId:c.mediaId??null,start:f(c.start),sourceIn:f(c.offset),length:f(c.duration),name:c.name,
       audioSeparated:c.kind==='video' && clips.some(a=>a.kind==='audio'&&a.mediaId===c.mediaId&&a.start===c.start&&a.duration===c.duration),
-      props:{text:c.text??'',volume:c.props.volume,color:c.props.color,scale:c.props.scale,opacity:c.props.opacity}})) }
+      props:{text:c.text??'',volume:legacyVolumeFromDecibels(c.props.volume),color:c.props.color,scale:c.props.scale,opacity:c.props.opacity}})) }
 }
 export function fromLegacy(legacy: {clips: Array<Record<string,any>>}, old: Clip[]): Clip[] {
   const prior=new Map(old.map(c=>[c.id,c]))
