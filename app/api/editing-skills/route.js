@@ -6,6 +6,9 @@ import {detectSilence} from '../../../lib/ffmpeg-silence.mjs'
 export const runtime='nodejs'
 export const maxDuration=60
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
+export async function detectSilenceIfAvailable(wav,detector=detectSilence) {
+  try {return await detector(wav)} catch {return []}
+}
 const text=z.string().trim().min(1).max(1000)
 const id=z.int().nonnegative().max(10000)
 const segment=z.object({id,text})
@@ -69,7 +72,7 @@ export async function POST(request) {
         .map(({start,end,text})=>({start:Math.max(0,start),end,text:text.trim()}))
         .filter(item=>item.end>item.start)
       const words=precise?z.array(voiced.omit({text:true}).extend({word:text})).max(3000).parse(result.words ?? []):undefined
-      const silence=precise?await detectSilence(file):undefined
+      const silence=precise?await detectSilenceIfAvailable(file):undefined
       return reply({segments:z.array(voiced).parse(segments),words,silence})
     }
 
