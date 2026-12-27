@@ -5,6 +5,7 @@ import {assembleSpeechEdit,speechClips} from '../lib/speech-edit.mjs'
 import {createWave,silenceRanges} from '../lib/speech-audio.mjs'
 import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs'
 import {credentialCookie} from '../lib/browser-integrations.mjs'
+import {legacyVolumeFromDecibels} from '../lib/speech-edit.mjs'
 import {phrasesFromWords,retakeCandidates,approvedRetakes,plannedPhraseCuts,protectedPauses,reviewPosition} from '../lib/montage-analysis.mjs'
 import {POST} from '../app/api/editing-skills/route.js'
 
@@ -32,6 +33,16 @@ test('speech edits keep sources and linked pairs aligned after ripple cuts',()=>
   assert.equal(next.aspect,'9:16')
   const locked=applyOperation(project,{type:'track',id:'audio',key:'lock'})
   assert.throws(()=>assembleSpeechEdit(locked,{cuts:candidates}),/Desbloqueie/)
+})
+
+test('timeline audio decibels convert to legacy linear volume for speech analysis',()=>{
+  const asset={id:'voice',name:'Voz',kind:'video',hasAudio:true,duration:8,file:new Blob(['test'])}
+  const volume=legacyVolumeFromDecibels(0)
+  const project={tracks:[{id:'v1',type:'video',mute:false}],clips:[{
+    id:'clip-1',track:'v1',assetId:'voice',start:0,sourceIn:0,length:8,props:{volume}
+  }]}
+  assert.equal(volume,100)
+  assert.deepEqual(speechClips(project,[asset]).map(({clip})=>clip.id),['clip-1'])
 })
 
 test('audio preprocessing encodes a mono WAV and suggests only sustained quiet regions',async()=>{
