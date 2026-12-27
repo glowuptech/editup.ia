@@ -1,14 +1,11 @@
 import {z} from 'zod'
 import {openAIKey,OpenAIAccessError} from '../../../lib/openai-access.mjs'
 import {languages,specialistPrompts} from '../../../lib/editing-skills.mjs'
-import {detectSilence} from '../../../lib/ffmpeg-silence.mjs'
+import {detectSilence,detectSilenceIfAvailable} from '../../../lib/ffmpeg-silence.mjs'
 
 export const runtime='nodejs'
 export const maxDuration=60
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
-export async function detectSilenceIfAvailable(wav,detector=detectSilence) {
-  try {return await detector(wav)} catch {return []}
-}
 const text=z.string().trim().min(1).max(1000)
 const id=z.int().nonnegative().max(10000)
 const segment=z.object({id,text})

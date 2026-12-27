@@ -7,7 +7,8 @@ import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs'
 import {credentialCookie} from '../lib/browser-integrations.mjs'
 import {legacyVolumeFromDecibels} from '../lib/speech-edit.mjs'
 import {phrasesFromWords,retakeCandidates,approvedRetakes,plannedPhraseCuts,protectedPauses,reviewPosition} from '../lib/montage-analysis.mjs'
-import {POST,detectSilenceIfAvailable} from '../app/api/editing-skills/route.js'
+import {POST} from '../app/api/editing-skills/route.js'
+import {detectSilenceIfAvailable} from '../lib/ffmpeg-silence.mjs'
 
 test('editing requests select the specialist and preserve ordinary editor commands',()=>{
   assert.equal(skillForPrompt('Remova os erros de gravação'), 'montage')
