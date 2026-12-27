@@ -48,9 +48,11 @@ async function ask(key,path,params) {
 }
 
 export async function POST(request) {
+  let stage='credential lookup'
   try {
     const key=await openAIKey(request)
     if (request.headers.get('content-type')?.startsWith('multipart/form-data')) {
+      stage='audio transcription'
       if (Number(request.headers.get('content-length'))>2100000) return reply({error:'Trecho de áudio acima do limite.'},413)
       const incoming=await request.formData()
       const file=incoming.get('audio')
@@ -81,6 +83,7 @@ export async function POST(request) {
     const {action}=body.data
     const translate=action==='translate'
     const montage=action==='planMontage'
+    stage=translate?'translation':montage?'montage analysis':'retake analysis'
     const result=await ask(key,'responses',{
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
@@ -96,6 +99,12 @@ export async function POST(request) {
     if (result.status!=='completed'||!outputText) throw Error('Relatório incompleto')
     return reply((translate?translations:montage?montageDecisions:removals).parse(JSON.parse(outputText)))
   } catch(error) {
+    const message=typeof error?.message==='string'
+      ?error.message.replace(/\bsk-[^\s"']+/g,'[redacted]').slice(0,180):'Unknown error'
+    if (!(error instanceof OpenAIAccessError) && error?.name!=='TimeoutError' && error?.name!=='AbortError' && !(error instanceof z.ZodError)) {
+      console.error('[editing-skills] request failed',{stage,name:error?.name||'Error',message,
+        status:Number.isInteger(error?.status)?error.status:undefined})
+    }
     if (error instanceof OpenAIAccessError) return reply({error:error.message},error.status)
     if (error?.name==='TimeoutError' || error?.name==='AbortError') return reply({error:'A análise excedeu o tempo de resposta. Tente novamente.'},504)
     if (error instanceof z.ZodError) return reply({error:'A OpenAI retornou tempos ou dados de fala inválidos. Tente analisar novamente.'},502)
