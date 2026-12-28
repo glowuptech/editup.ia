@@ -1,0 +1,1 @@
+{"id":"title-card","name":"Cartão de título","category":"título","description":"Título grande centralizado com subtítulo e revelação por máscara.","defaultDuration":3,"params":{"title":"Seu título aqui","subtitle":"Subtítulo opcional","color":"#ffffff","accent":"#7c6cff","dim":0.45}}

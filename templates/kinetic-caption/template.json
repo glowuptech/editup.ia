@@ -1,0 +1,1 @@
+{"id":"kinetic-caption","name":"Legenda cinética","category":"legenda","description":"Frase que aparece palavra por palavra com destaque na palavra atual.","defaultDuration":3,"params":{"text":"Palavras que aparecem no ritmo da fala","color":"#ffffff","highlight":"#ffd23f","y":0.78,"size":0.065}}

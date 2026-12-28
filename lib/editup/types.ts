@@ -1,3 +1,5 @@
+import { DEFAULT_PROPS as engineDefaults } from '../engine/defaults.mjs'
+
 export type AspectId = '16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom'
 
 export interface AspectDef {
@@ -94,6 +96,10 @@ export interface Clip {
   transitionIn?: string
   ai?: 'pending' | 'accepted'
   aiBatch?: string
+  /** composição por código (módulo JS executado em sandbox) */
+  code?: string
+  params?: Record<string, unknown>
+  templateId?: string
   keyframes: Keyframe[]
   props: ClipProps
 }
@@ -149,44 +155,7 @@ export const LIBRARY_TABS = [
 ] as const
 export type LibraryTab = (typeof LIBRARY_TABS)[number]
 
-export const DEFAULT_PROPS: ClipProps = {
-  scale: 100,
-  x: 0,
-  y: 0,
-  rotation: 0,
-  opacity: 100,
-  cropT: 0,
-  cropR: 0,
-  cropB: 0,
-  cropL: 0,
-  speed: 1,
-  reverse: false,
-  maskType: 'none',
-  maskFeather: 20,
-  maskInvert: false,
-  exposure: 0,
-  contrast: 0,
-  saturation: 0,
-  temperature: 0,
-  tint: 0,
-  volume: 0,
-  fadeIn: 0,
-  fadeOut: 0,
-  denoise: false,
-  denoiseAmount: 50,
-  fontFamily: 'Geist',
-  fontSize: 64,
-  fontWeight: 700,
-  color: '#ffffff',
-  align: 'center',
-  stroke: 0,
-  animIn: 'Nenhuma',
-  animOut: 'Nenhuma',
-  animDuration: 0.4,
-  easing: 'ease-out',
-  intensity: 100,
-  blend: 'Normal',
-}
+export const DEFAULT_PROPS: ClipProps = engineDefaults as ClipProps
 
 export function makeProps(patch: Partial<ClipProps> = {}): ClipProps {
   return { ...DEFAULT_PROPS, ...patch }
