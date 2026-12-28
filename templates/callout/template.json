@@ -1,0 +1,1 @@
+{"id":"callout","name":"Destaque com seta","category":"destaque","description":"Etiqueta com seta apontando para um ponto do quadro.","defaultDuration":2.8,"params":{"text":"Atenção","x":0.5,"y":0.3,"targetX":0.5,"targetY":0.5,"arrow":true,"accent":"#ffd23f","text_color":"#0b0b10"}}

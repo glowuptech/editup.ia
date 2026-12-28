@@ -1,0 +1,272 @@
+'use client'
+
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, Check, CircleDashed, Loader2, Undo2, Wand2, X } from 'lucide-react'
+import { useEditor } from '@/lib/editup/store'
+import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/utils'
+import { Field, Modal, NativeSelect } from './ui-kit'
+import { runAutoEdit, AutoEditError } from '@/lib/autoedit/client.mjs'
+import { STYLE_LIST, FEATURES, defaultFeatures } from '@/lib/autoedit/styles.mjs'
+
+type StageState = 'pending' | 'running' | 'done' | 'error' | 'skipped'
+type Phase = 'config' | 'running' | 'done' | 'error'
+interface Issue { severity: 'error' | 'warning' | 'info'; code: string; message: string }
+interface Outcome { runId: string; summary: string; issues: Issue[]; fixed: string[]; duration: number }
+
+const STAGES = [
+  { id: 'analise', label: 'Analisar mídia e silêncios' },
+  { id: 'transcricao', label: 'Transcrever a fala com tempo por palavra' },
+  { id: 'planejamento', label: 'Planejar cortes, legendas e gráficos' },
+  { id: 'montagem', label: 'Montar a sequência na timeline' },
+  { id: 'motion', label: 'Aplicar legendas, motion graphics e sons' },
+  { id: 'revisao', label: 'Revisar e corrigir a edição' },
+] as const
+
+const LANGUAGES = [
+  { value: 'auto', label: 'Idioma falado (automático)' },
+  { value: 'pt', label: 'Português' },
+  { value: 'en', label: 'Inglês' },
+  { value: 'es', label: 'Espanhol' },
+]
+
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+
+function StageIcon({ state }: { state: StageState }) {
+  if (state === 'running') return <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden />
+  if (state === 'done') return <Check className="size-3.5 text-primary" aria-hidden />
+  if (state === 'error') return <X className="size-3.5 text-destructive" aria-hidden />
+  return <CircleDashed className="size-3.5 text-muted-foreground/60" aria-hidden />
+}
+
+export function AutoEditDialog() {
+  const ed = useEditor()
+  const sources = useMemo(
+    () => ed.media.filter((m) => m.kind !== 'image' && !m.name.startsWith('sfx-') && !m.name.startsWith('music-')),
+    [ed.media],
+  )
+  const totalSeconds = sources.reduce((sum, m) => sum + m.duration, 0)
+  const [phase, setPhase] = useState<Phase>('config')
+  const [style, setStyle] = useState('dinamico')
+  const [features, setFeatures] = useState<Record<string, boolean>>(() => defaultFeatures())
+  const [language, setLanguage] = useState('auto')
+  const [replace, setReplace] = useState(true)
+  const [stages, setStages] = useState<Record<string, { state: StageState; detail?: string }>>({})
+  const [error, setError] = useState('')
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const controller = useRef<AbortController | null>(null)
+  const hasTimeline = ed.clips.length > 0
+  const selectedStyle = STYLE_LIST.find((s: { id: string }) => s.id === style)
+
+  const close = useCallback(() => {
+    controller.current?.abort()
+    ed.set({ dialog: null })
+  }, [ed])
+
+  const start = async () => {
+    const abort = new AbortController()
+    controller.current = abort
+    setPhase('running')
+    setError('')
+    setStages({})
+    try {
+      const result = await runAutoEdit({
+        ed,
+        style,
+        features,
+        language,
+        replace,
+        signal: abort.signal,
+        onStage: (id: string, state: StageState, detail?: string) => setStages((prev) => ({ ...prev, [id]: { state, detail: detail ?? prev[id]?.detail } })),
+      })
+      setOutcome({
+        runId: result.runId,
+        summary: result.plan.summary,
+        issues: result.review.issues,
+        fixed: result.review.fixed,
+        duration: result.review.duration,
+      })
+      setPhase('done')
+    } catch (e) {
+      if (abort.signal.aborted) {
+        setPhase('config')
+        return
+      }
+      setError(e instanceof AutoEditError || e instanceof Error ? e.message : 'A edição automática falhou.')
+      setPhase('error')
+    }
+  }
+
+  const undo = () => {
+    if (outcome) ed.revertRun(outcome.runId)
+    ed.set({ dialog: null })
+  }
+
+  const problems = outcome?.issues.filter((i) => i.severity !== 'info') ?? []
+
+  return (
+    <Modal
+      title="AutoEdit com IA"
+      description="Corta, legenda, anima e sonoriza a sequência a partir da fala."
+      icon={Wand2}
+      onClose={close}
+      className="max-w-xl"
+      footer={
+        phase === 'config' ? (
+          <>
+            <span className="mr-auto text-[11px] text-muted-foreground">
+              {sources.length ? `${sources.length} arquivo(s) · ${fmt(totalSeconds)}` : 'Nenhuma mídia na biblioteca'}
+            </span>
+            <button type="button" onClick={close} className="h-8 rounded-md px-3 text-[12px] hover:bg-accent">Cancelar</button>
+            <button
+              type="button"
+              disabled={!sources.length || (hasTimeline && !replace)}
+              onClick={start}
+              className="flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-45"
+            >
+              <Wand2 className="size-3.5" aria-hidden /> Editar com IA
+            </button>
+          </>
+        ) : phase === 'running' ? (
+          <button type="button" onClick={() => controller.current?.abort()} className="ml-auto h-8 rounded-md border border-border px-3 text-[12px] hover:bg-accent">
+            Cancelar análise
+          </button>
+        ) : phase === 'done' ? (
+          <>
+            <button type="button" onClick={undo} className="mr-auto flex h-8 items-center gap-1.5 rounded-md px-3 text-[12px] hover:bg-accent">
+              <Undo2 className="size-3.5" aria-hidden /> Desfazer edição
+            </button>
+            <button type="button" onClick={() => ed.set({ dialog: null })} className="h-8 rounded-md bg-primary px-3 text-[12px] font-semibold text-primary-foreground hover:bg-primary/85">
+              Ver na timeline
+            </button>
+          </>
+        ) : phase === 'error' ? (
+          <>
+            <button type="button" onClick={close} className="ml-auto h-8 rounded-md px-3 text-[12px] hover:bg-accent">Fechar</button>
+            <button type="button" onClick={() => setPhase('config')} className="h-8 rounded-md bg-primary px-3 text-[12px] font-semibold text-primary-foreground hover:bg-primary/85">
+              Voltar às opções
+            </button>
+          </>
+        ) : undefined
+      }
+    >
+      <div className="flex flex-col gap-4 p-4">
+        {phase === 'config' && (
+          <>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-[11px] font-medium text-muted-foreground">Estilo da edição</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {STYLE_LIST.map((s: { id: string; label: string; hint: string }) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-pressed={style === s.id}
+                    onClick={() => setStyle(s.id)}
+                    className={cn(
+                      'flex flex-col gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors',
+                      style === s.id ? 'border-primary bg-primary/10' : 'border-border hover:border-border-strong hover:bg-accent/60',
+                    )}
+                  >
+                    <span className="text-[12px] font-semibold">{s.label}</span>
+                    <span className="text-[11px] leading-snug text-muted-foreground">{s.hint}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="flex flex-col gap-1">
+              <legend className="mb-1 text-[11px] font-medium text-muted-foreground">O que a IA pode fazer</legend>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+                {FEATURES.map((f: { id: string; label: string }) => (
+                  <label key={f.id} className="flex items-center justify-between gap-2 text-[12px]">
+                    <span>{f.label}</span>
+                    <Switch checked={!!features[f.id]} onCheckedChange={(v) => setFeatures((prev) => ({ ...prev, [f.id]: v }))} aria-label={f.label} />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <Field label="Idioma da fala">
+              <NativeSelect value={language} onChange={setLanguage} options={LANGUAGES} label="Idioma da fala" />
+            </Field>
+
+            {hasTimeline && (
+              <label className="flex items-start justify-between gap-3 rounded-md border border-border bg-raised/40 p-2.5 text-[12px]">
+                <span>
+                  <span className="font-medium">Substituir a timeline atual</span>
+                  <span className="block text-[11px] text-muted-foreground">A edição automática parte das mídias da biblioteca. Você pode desfazer depois.</span>
+                </span>
+                <Switch checked={replace} onCheckedChange={setReplace} aria-label="Substituir a timeline atual" />
+              </label>
+            )}
+
+            <p className="rounded-md border border-border bg-raised/40 p-2.5 text-[11px] leading-relaxed text-muted-foreground">
+              O áudio das mídias é enviado à OpenAI para transcrição com tempo por palavra. Os cortes, legendas e gráficos são montados no seu navegador pelo motor do editor
+              {selectedStyle ? ` no estilo ${selectedStyle.label}.` : '.'}
+            </p>
+          </>
+        )}
+
+        {phase === 'running' && (
+          <ol className="flex flex-col gap-2" aria-live="polite">
+            {STAGES.map((s) => {
+              const current = stages[s.id]
+              const state: StageState = current?.state ?? 'pending'
+              return (
+                <li key={s.id} className="flex items-start gap-2.5 text-[12px]">
+                  <span className="mt-0.5"><StageIcon state={state} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn(state === 'pending' && 'text-muted-foreground')}>{s.label}</span>
+                    {current?.detail && <span className="block truncate text-[11px] text-muted-foreground">{current.detail}</span>}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+        )}
+
+        {phase === 'done' && outcome && (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-start gap-2.5 rounded-md border border-primary/40 bg-primary/10 p-3">
+              <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+              <div className="text-[12px]">
+                <p className="font-semibold">Edição aplicada: {fmt(outcome.duration)} na timeline</p>
+                <p className="mt-0.5 text-muted-foreground">{outcome.summary}</p>
+              </div>
+            </div>
+            {outcome.fixed.length > 0 && (
+              <div>
+                <p className="mb-1 text-[11px] font-medium text-muted-foreground">Corrigido automaticamente na revisão</p>
+                <ul className="flex flex-col gap-1 text-[12px]">
+                  {outcome.fixed.map((m, i) => <li key={i} className="flex gap-2"><Check className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />{m}</li>)}
+                </ul>
+              </div>
+            )}
+            {problems.length > 0 ? (
+              <div>
+                <p className="mb-1 text-[11px] font-medium text-muted-foreground">Pontos para você conferir</p>
+                <ul className="flex flex-col gap-1 text-[12px]">
+                  {problems.map((p, i) => (
+                    <li key={i} className="flex gap-2">
+                      <AlertTriangle className={cn('mt-0.5 size-3.5 shrink-0', p.severity === 'error' ? 'text-destructive' : 'text-amber-400')} aria-hidden />
+                      {p.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="text-[12px] text-muted-foreground">A revisão não encontrou lacunas, dessincronia nem cortes no meio de palavras.</p>
+            )}
+          </div>
+        )}
+
+        {phase === 'error' && (
+          <div role="alert" className="flex items-start gap-2.5 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-[12px] text-destructive">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <p>{error}</p>
+          </div>
+        )}
+      </div>
+    </Modal>
+  )
+}

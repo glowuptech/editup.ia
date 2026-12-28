@@ -1,0 +1,1 @@
+{"id":"list-card","name":"Lista animada","category":"informação","description":"Cartão com itens que entram em sequência.","defaultDuration":5,"params":{"title":"Pontos principais","items":["Primeiro","Segundo","Terceiro"],"accent":"#ffd23f","text":"#ffffff","panel":"rgba(12,12,18,0.86)","y":0.3}}
