@@ -16,6 +16,30 @@ test('bundled FFmpeg and FFprobe support the required codecs',async()=>{
 })
 test('real FFmpeg render of two source intervals',{timeout:120000},async()=>{const dir=await mkdtemp(path.join(tmpdir(),'ff-test-'));try{const src=path.join(dir,'test.mp4');execFileSync(ffmpegPath,['-v','error','-f','lavfi','-i','color=c=green:s=96x64:r=30','-t','2','-c:v','libx264','-pix_fmt','yuv420p',src]);let p=createProject(false);p.aspect='16:9';for(let i=0;i<2;i++)p=applyOperation(p,{type:'add',clip:{id:'c'+i,track:'video',assetId:'src',start:i*30,sourceIn:i*15,length:30,name:'take'}});const blob=new Blob([await readFile(src)]);const out=await renderCuts(p,new Map([['src',blob]]));assert.equal(out.subarray(4,8).toString(),'ftyp');assert.ok(out.length>1000)}finally{await rm(dir,{recursive:true,force:true})}});
 
+test('MP4 export keeps the first frame after a take splice and exact CFR duration',{timeout:120000},async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'splice-render-'))
+  try{
+    const red=path.join(dir,'red.mp4'),blue=path.join(dir,'blue.mp4')
+    for(const [file,color] of [[red,'red'],[blue,'blue']]){
+      execFileSync(ffmpegPath,['-v','error','-f','lavfi','-i',`color=c=${color}:s=96x64:r=30`,'-t','1','-c:v','libx264','-pix_fmt','yuv420p',file])
+    }
+    const project=createProject()
+    project.clips=[
+      {id:'red',track:'video',assetId:'red',start:0,sourceIn:0,length:30,name:'Take 1'},
+      {id:'blue',track:'video',assetId:'blue',start:30,sourceIn:0,length:30,name:'Take 2'}
+    ]
+    const output=path.join(dir,'out.mp4')
+    await (await import('node:fs/promises')).writeFile(output,await renderCuts(project,new Map([
+      ['red',new Blob([await readFile(red)])],['blue',new Blob([await readFile(blue)])]
+    ])))
+    const frame=execFileSync(ffmpegPath,['-v','error','-ss','1','-i',output,'-frames:v','1','-vf','scale=1:1,format=gray','-f','rawvideo','-'],{maxBuffer:1024})
+    assert.equal(frame.length,1)
+    assert.ok(frame[0]>30,`expected a visible frame at splice, got grayscale=${frame[0]}`)
+    const frames=execFileSync(ffprobePath,['-v','error','-count_frames','-select_streams','v:0','-show_entries','stream=nb_read_frames','-of','csv=p=0',output]).toString().trim()
+    assert.equal(frames,'60')
+  }finally{await rm(dir,{recursive:true,force:true})}
+})
+
 test('generated motion is composed into the MP4',async()=>{
   const dir=await mkdtemp(path.join(tmpdir(),'motion-render-'))
   try{

@@ -27,7 +27,7 @@ export default function EditingWorkflow({initial,project,assets,onClose,onApply}
   const selectedCuts=result?.cuts.filter((_,index)=>!disabled.has(index)) ?? []
   const selectedCount=selectedCuts.length
   const stale=Boolean(result&&result.project!==project)
-  const canApply=Boolean(result&&(result.segments.length>0||result.aspect||selectedCount>0)&&!stale)
+  const canApply=Boolean(result&&(skill.cleanup||result.segments.length>0||result.aspect||selectedCount>0)&&!stale)
 
   useEffect(()=>{
     const element=dialog.current
@@ -62,7 +62,7 @@ export default function EditingWorkflow({initial,project,assets,onClose,onApply}
     }
     const cuts=result.cuts.filter((_,index)=>!disabled.has(index))
     try {
-      const next=assembleSpeechEdit(project,{...result,cuts})
+      const next=assembleSpeechEdit(project,{...result,cuts,compactGaps:skill.cleanup})
       onApply(project,next,frame=>rippleTime(frame,normalizeCuts(cuts)))
     } catch(failure) {setError(failure.message)}
   }
@@ -110,7 +110,7 @@ export default function EditingWorkflow({initial,project,assets,onClose,onApply}
             <div><p className="text-sm font-semibold">{selectedCount} de {result.cuts.length} cortes selecionados</p><p className="mt-1 text-xs text-muted-foreground">Os trechos marcados serão removidos; desmarque os que deseja manter.</p></div>
             <span className="rounded-md bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">Proposta revisável</span>
           </div>}
-          {skill.cleanup&&result.cuts.length===0&&<p className="rounded-lg border border-border bg-background/40 p-4 text-sm leading-relaxed text-muted-foreground">Nenhum corte seguro foi encontrado nesta sequência. O material original permanece intacto.</p>}
+          {skill.cleanup&&result.cuts.length===0&&<p className="rounded-lg border border-border bg-background/40 p-4 text-sm leading-relaxed text-muted-foreground">Nenhum corte seguro encontrado. Ao aplicar, os takes serão mantidos e unidos na ordem da timeline, sem lacunas.</p>}
           {!!result.cuts.length&&<ul className="flex max-h-[42dvh] flex-col gap-2 overflow-y-auto pr-1">
             {result.cuts.map((cut,index)=>{
               const included=!disabled.has(index)
