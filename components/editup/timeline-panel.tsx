@@ -10,6 +10,7 @@ import {
   Headphones,
   Lock,
   LockOpen,
+  Link2,
   Magnet,
   MousePointer2,
   Plus,
@@ -111,14 +112,18 @@ export function TimelinePanel() {
         ed.setSelection([clip.id], true)
         return
       }
+      const linkedClips = clip.linkId ? ed.clips.filter((item) => item.linkId === clip.linkId) : [clip]
+      if (track?.locked || linkedClips.some((item) => trackMap.get(item.trackId)?.locked)) return
       let sel = ed.selection
       if (!sel.includes(clip.id)) {
-        sel = [clip.id]
+        sel = linkedClips.map((item) => item.id)
+        ed.setSelection(sel)
+      } else if (clip.linkId && mode === 'move') {
+        sel = [...new Set([...sel, ...linkedClips.map((item) => item.id)])]
         ed.setSelection(sel)
       }
-      if (track?.locked) return
 
-      const ids = mode === 'move' ? sel.filter((id) => !trackMap.get(ed.clips.find((c) => c.id === id)?.trackId ?? '')?.locked) : [clip.id]
+      const ids = mode === 'move' ? sel.filter((id) => !trackMap.get(ed.clips.find((c) => c.id === id)?.trackId ?? '')?.locked) : linkedClips.map((item) => item.id)
       const orig = new Map(ed.clips.filter((c) => ids.includes(c.id)).map((c) => [c.id, c]))
       const others = ed.clips.filter((c) => !ids.includes(c.id))
       const same = others.filter((c) => c.trackId === clip.trackId)
@@ -189,7 +194,10 @@ export function TimelinePanel() {
           ns = Math.max(prevEnd, Math.min(ns, o.start + o.duration - MIN))
           if (o.kind === 'video' || o.kind === 'audio') ns = Math.max(ns, o.start - o.offset / o.props.speed)
           const d = ns - o.start
-          ed.live((cs) => cs.map((c) => (c.id === o.id ? { ...c, start: ns, duration: o.duration - d, offset: o.offset + d * o.props.speed } : c)))
+          ed.live((cs) => cs.map((c) => {
+            const original = orig.get(c.id)
+            return original ? { ...c, start: ns, duration: original.duration - d, offset: original.offset + d * original.props.speed } : c
+          }))
         } else {
           let ne = o.start + o.duration + dt
           const sn = snap(ne)
@@ -198,7 +206,10 @@ export function TimelinePanel() {
             setSnapLine(sn)
           } else setSnapLine(null)
           ne = Math.max(o.start + MIN, Math.min(ne, nextStart))
-          ed.live((cs) => cs.map((c) => (c.id === o.id ? { ...c, duration: ne - o.start } : c)))
+          ed.live((cs) => cs.map((c) => {
+            const original = orig.get(c.id)
+            return original ? { ...c, duration: ne - original.start } : c
+          }))
         }
       }
 
@@ -237,6 +248,7 @@ export function TimelinePanel() {
         items: [
           { label: 'Dividir na posição do cursor', icon: Scissors, shortcut: 'S', onSelect: () => ed.splitAt(t, [clip.id]), disabled: !(t > clip.start && t < clip.start + clip.duration) },
           { label: 'Duplicar', icon: Copy, shortcut: 'Ctrl+D', onSelect: ed.duplicateSelected },
+          ...(clip.linkId ? [{ label: 'Desvincular áudio e vídeo', icon: Link2, onSelect: () => ed.unlinkClips([clip.id]) }] : []),
           ...(clip.transitionIn ? [{ label: `Remover transição (${clip.transitionIn})`, icon: Blend, onSelect: () => ed.updateClips([clip.id], { transitionIn: undefined }) }] : []),
           { label: 'Ver no código', icon: Code2, onSelect: () => ed.set({ inspOpen: true, inspTab: 'code' }) },
           { separator: true },
@@ -550,7 +562,7 @@ const ClipView = memo(function ClipView({ clip, zoom, height, selected, locked, 
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${clip.name}, ${clip.duration.toFixed(1)} segundos`}
+      aria-label={`${clip.name}, ${clip.duration.toFixed(1)} segundos${clip.linkId ? ', áudio e vídeo vinculados' : ''}`}
       aria-pressed={selected}
       data-clip-id={clip.id}
       onPointerDown={(e) => onDown(e, clip, 'move')}
@@ -578,6 +590,7 @@ const ClipView = memo(function ClipView({ clip, zoom, height, selected, locked, 
       <div className={cn('relative flex h-4 items-center gap-1 px-1.5 text-[10px] leading-none font-medium', clip.kind === 'video' ? 'bg-black/55 text-white' : 'text-white/90')} style={clip.kind === 'video' || clip.kind === 'audio' ? undefined : { height: '100%' }}>
         {clip.kind !== 'video' && clip.kind !== 'audio' && <KindIcon className="size-3 shrink-0 opacity-80" style={{ color }} aria-hidden />}
         <span className="truncate">{clip.kind === 'subtitle' ? (clip.text ?? clip.name) : clip.name}</span>
+        {clip.linkId && <Link2 className="size-3 shrink-0 opacity-80" aria-hidden />}
         {(pending || clip.ai === 'accepted') && <Sparkles className={cn('ml-auto size-3 shrink-0', pending ? 'text-ai' : 'text-ai/70')} aria-label="Criado pela IA" />}
         {clip.props.speed !== 1 && <span className="ml-auto shrink-0 rounded bg-black/50 px-1 font-mono">{clip.props.speed}x</span>}
       </div>

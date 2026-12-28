@@ -63,7 +63,9 @@ export default function EditingWorkflow({initial,project,assets,onClose,onApply}
     const cuts=result.cuts.filter((_,index)=>!disabled.has(index))
     try {
       const next=assembleSpeechEdit(project,{...result,cuts,compactGaps:skill.cleanup})
-      onApply(project,next,frame=>rippleTime(frame,normalizeCuts(cuts)))
+      if(onApply(project,next,frame=>rippleTime(frame,normalizeCuts(cuts)))===false){
+        setError('A sequência mudou. Gere uma nova proposta antes de aplicar.')
+      }
     } catch(failure) {setError(failure.message)}
   }
 
