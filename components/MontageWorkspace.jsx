@@ -63,9 +63,9 @@ export default function MontageWorkspace({project,assets,selection,frame,onClose
   }
 
   function apply() {
-    if(stale || !ranges.length)return
+    if(stale)return
     try {
-      const next=assembleSpeechEdit(project,{cuts:ranges})
+      const next=assembleSpeechEdit(project,{cuts:ranges,compactGaps:true})
       if(!onApply(project,next,frame=>rippleTime(frame,ranges)))setError('A sequência mudou. Analise novamente.')
     }catch(failure){setError(failure.message)}
   }
@@ -84,7 +84,7 @@ export default function MontageWorkspace({project,assets,selection,frame,onClose
     </header>
     <div className="montage-content">
       {!progress && !result && <form className="montage-setup" onSubmit={analyze}>
-        <p>Analise a fala para sugerir pausas e retomadas. Revise cada corte no monitor antes de aplicar.</p>
+        <p>Analise todos os takes na ordem da timeline. Revise os cortes; ao aplicar, os trechos restantes serão unidos sem lacunas.</p>
         {selection&&<label>Trecho
           <select value={scope} onChange={e=>setScope(e.target.value)}>
             <option value="clip">Clipe selecionado · {seconds(selection.length)}</option>
@@ -170,9 +170,9 @@ export default function MontageWorkspace({project,assets,selection,frame,onClose
     </div>
     {(progress||result)&&<footer className="montage-footer">
       {progress?<button className="btn" onClick={onClose}>Cancelar análise</button>:<>
-        <small>Os cortes fecham os intervalos em todas as faixas.</small>
+        <small>Os takes restantes serão unidos na ordem atual, sem lacunas entre clipes.</small>
         <button className="btn" onClick={()=>{setError('');setResult(null);onPreview()}}>Reanalisar</button>
-        <button className="btn primary" disabled={stale||!ranges.length} onClick={apply}><Check size={15}/>Aplicar {chosen.length} {chosen.length===1?'corte':'cortes'}</button>
+        <button className="btn primary" disabled={stale} onClick={apply}><Check size={15}/>Montar sequência · {chosen.length} {chosen.length===1?'corte':'cortes'}</button>
       </>}
     </footer>}
   </section>

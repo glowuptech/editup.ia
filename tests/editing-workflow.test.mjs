@@ -37,6 +37,23 @@ test('speech edits keep sources and linked pairs aligned after ripple cuts',()=>
   assert.throws(()=>assembleSpeechEdit(locked,{cuts:candidates}),/Desbloqueie/)
 })
 
+test('initial montage compacts every take gap while preserving linked audio timing',()=>{
+  const project=createProject()
+  project.clips=[
+    {id:'v1',track:'video',assetId:'take-1',start:0,sourceIn:0,length:30,name:'Take 1',linkId:'l1',audioSeparated:true},
+    {id:'a1',track:'audio',assetId:'take-1',start:0,sourceIn:0,length:30,name:'Take 1 audio',linkId:'l1'},
+    {id:'v2',track:'video',assetId:'take-2',start:60,sourceIn:0,length:30,name:'Take 2',linkId:'l2',audioSeparated:true},
+    {id:'a2',track:'audio',assetId:'take-2',start:60,sourceIn:0,length:30,name:'Take 2 audio',linkId:'l2'}
+  ]
+  const assembled=assembleSpeechEdit(project,{compactGaps:true})
+  assert.deepEqual(assembled.clips.filter(clip=>clip.track==='video').map(clip=>[clip.start,clip.length]),[[0,30],[30,30]])
+  for(const picture of assembled.clips.filter(clip=>clip.track==='video')){
+    const sound=assembled.clips.find(clip=>clip.track==='audio'&&clip.linkId===picture.linkId)
+    assert.deepEqual([sound.start,sound.sourceIn,sound.length],[picture.start,picture.sourceIn,picture.length])
+  }
+  assert.deepEqual(project.clips.map(clip=>clip.start),[0,0,60,60])
+})
+
 test('accepted speech cuts restore video and audio clips with their original media properties',()=>{
   const tracks=[
     {id:'v1',name:'Vídeo',short:'V1',kind:'video',locked:false,hidden:false,muted:false,solo:false},
