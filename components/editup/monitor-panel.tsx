@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { useEditor, usePlayback, type PreviewQuality } from '@/lib/editup/store'
 import { ASPECTS, type Clip, type Keyframe, fmtTime } from '@/lib/editup/types'
+import { linearVolume, videoOutputMuted } from '@/lib/editup/media-audio.mjs'
 import { cn } from '@/lib/utils'
 import { Dropdown, IconButton, MenuList, useElementSize, inputClass } from './ui-kit'
 
@@ -34,14 +35,14 @@ function SyncedMedia({ clip, t, playing, muted = false }: { clip: Clip; t: numbe
     if (Math.abs(el.currentTime - wanted) > (playing ? 0.18 : 0.02)) {
       try { el.currentTime = Math.max(0, wanted) } catch { /* metadata pending */ }
     }
-    if (clip.kind === 'audio') el.volume = Math.max(0, Math.min(1, Math.pow(10, clip.props.volume / 20)))
+    if (clip.kind === 'audio' || clip.kind === 'video') el.volume = linearVolume(clip.props.volume)
     if (playing) el.play().catch(() => {})
     else el.pause()
-  }, [asset, clip.offset, clip.start, t, playing])
+  }, [asset, clip.offset, clip.start, t, playing, clip.kind, clip.props.volume])
   if (!asset) return null
   if (asset.kind === 'image') return <img src={asset.url} alt="" className="size-full object-cover" />
   if (clip.kind === 'audio') return <audio ref={ref as React.RefObject<HTMLAudioElement>} src={asset.url} muted={muted} preload="auto" />
-  return <video ref={ref as React.RefObject<HTMLVideoElement>} src={asset.url} muted playsInline preload="auto" className="size-full object-cover" />
+  return <video ref={ref as React.RefObject<HTMLVideoElement>} src={asset.url} muted={muted} playsInline preload="auto" className="size-full object-cover" />
 }
 
 /* ---------------- Cálculo do quadro ---------------- */
@@ -296,7 +297,7 @@ export function MonitorPanel() {
                         filter: `brightness(${1 + p.exposure / 100}) contrast(${1 + p.contrast / 100}) saturate(${1 + p.saturation / 100}) sepia(${Math.max(0, p.temperature) / 200}) hue-rotate(${p.tint * 0.5}deg)`,
                       }}
                     >
-                      {c.mediaId ? <SyncedMedia clip={c} t={pb.t} playing={pb.playing} /> : c.thumb ? <img src={c.thumb} alt="" draggable={false} className="size-full object-cover" /> : null}
+                      {c.mediaId ? <SyncedMedia clip={c} t={pb.t} playing={pb.playing} muted={videoOutputMuted(c, ed.clips, muted)} /> : c.thumb ? <img src={c.thumb} alt="" draggable={false} className="size-full object-cover" /> : null}
                     </div>
                   )
                 })}
