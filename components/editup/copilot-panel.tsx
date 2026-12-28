@@ -284,7 +284,7 @@ export function CopilotPanel() {
   const engineInfo = ENGINES[engine]
   const empty = messages.length === 0
 
-  const legacy = toLegacy({name:ed.projectName,aspect:ed.aspect,clips:ed.clips,tracks:ed.tracks})
+  const legacy = useMemo(() => toLegacy({name:ed.projectName,aspect:ed.aspect,clips:ed.clips,tracks:ed.tracks}), [ed.projectName,ed.aspect,ed.clips,ed.tracks])
   return (
     <section aria-label="Copiloto de IA" className="flex h-full min-w-0 flex-col bg-panel">
       <PanelHeader title="Copiloto" icon={Sparkles}>
@@ -459,7 +459,7 @@ export function CopilotPanel() {
       </div>
       {workflow && <EditingWorkflow initial={{id:workflow}} project={legacy} assets={legacyAssets(ed.media)}
         onClose={() => setWorkflow(null)} onApply={(_: unknown, next: {clips:Array<Record<string,any>>}) => {
-          ed.mutate(() => fromLegacy(next, ed.clips)); setWorkflow(null)
+          ed.mutate(() => fromLegacy(next, ed.clips, ed.tracks)); setWorkflow(null)
         }} />}
     </section>
   )

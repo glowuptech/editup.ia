@@ -5,6 +5,7 @@ import {assembleSpeechEdit,speechClips} from '../lib/speech-edit.mjs'
 import {createWave,silenceRanges} from '../lib/speech-audio.mjs'
 import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs'
 import {credentialCookie} from '../lib/browser-integrations.mjs'
+import {fromLegacy,toLegacy} from '../lib/editup/legacy-bridge-core.mjs'
 import {legacyVolumeFromDecibels} from '../lib/speech-edit.mjs'
 import {phrasesFromWords,retakeCandidates,approvedRetakes,plannedPhraseCuts,protectedPauses,reviewPosition} from '../lib/montage-analysis.mjs'
 import {POST} from '../app/api/editing-skills/route.js'
@@ -34,6 +35,30 @@ test('speech edits keep sources and linked pairs aligned after ripple cuts',()=>
   assert.equal(next.aspect,'9:16')
   const locked=applyOperation(project,{type:'track',id:'audio',key:'lock'})
   assert.throws(()=>assembleSpeechEdit(locked,{cuts:candidates}),/Desbloqueie/)
+})
+
+test('accepted speech cuts restore video and audio clips with their original media properties',()=>{
+  const tracks=[
+    {id:'v1',name:'Vídeo',short:'V1',kind:'video',locked:false,hidden:false,muted:false,solo:false},
+    {id:'a1',name:'Áudio',short:'A1',kind:'audio',locked:false,hidden:false,muted:false,solo:false}
+  ]
+  const video={id:'video-1',trackId:'v1',name:'Take original',kind:'video',start:0,duration:10,offset:0,mediaId:'take',keyframes:[{id:'kf-1',prop:'scale',t:5,value:125}],props:{speed:1,scale:125,volume:0}}
+  const audio={id:'audio-1',trackId:'a1',name:'Take original · áudio',kind:'audio',start:0,duration:10,offset:0,mediaId:'take',keyframes:[],props:{speed:1,scale:100,volume:68}}
+  const legacy=toLegacy({name:'Projeto',aspect:'16:9',clips:[video,audio],tracks})
+  const edited=assembleSpeechEdit(legacy,{cuts:[{start:90,end:120}]})
+  const restored=fromLegacy(edited,[video,audio],tracks)
+  assert.deepEqual(restored.filter(clip=>clip.trackId==='v1').map(clip=>[
+    clip.kind,clip.mediaId,clip.start,clip.offset,clip.duration,clip.props.scale,clip.keyframes.map(frame=>frame.t)
+  ]),[
+    ['video','take',0,0,3,125,[]],
+    ['video','take',3,4,6,125,[1]]
+  ])
+  assert.deepEqual(restored.filter(clip=>clip.trackId==='a1').map(clip=>[
+    clip.kind,clip.mediaId,clip.start,clip.offset,clip.duration,clip.props.volume
+  ]),[
+    ['audio','take',0,0,3,68],
+    ['audio','take',3,4,6,68]
+  ])
 })
 
 test('timeline audio decibels convert to legacy linear volume for speech analysis',()=>{
