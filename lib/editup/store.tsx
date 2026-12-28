@@ -27,6 +27,7 @@ import {
   INITIAL_TRACKS,
 } from './mock-data'
 import { hasAudioTrack } from '../audio-track.mjs'
+import { applyOps } from '../engine/engine.mjs'
 import { saveStudio, loadStudio, listStudios, deleteStudio, type SavedStudio } from './persistence'
 
 export type InspectorTab = 'props' | 'code'
@@ -178,6 +179,28 @@ interface EditorApi extends UIState {
   resolveBatch: (batchId: string, decision: 'accepted' | 'rejected' | 'undone') => void
   save: () => Promise<void>
   setAspect: (id: AspectId) => void
+  /** Estado completo do projeto lido de refs: sempre atual, mesmo entre chamadas sequenciais do agente. */
+  getProject: () => EngineProject
+  /** Único caminho de escrita da IA: mesmas operações e mesmo motor da interface manual. */
+  applyEngineOps: (ops: unknown[], meta: { runId: string; label?: string }) => EngineResult
+  /** Restaura o projeto ao estado anterior a uma execução do agente. */
+  revertRun: (runId: string) => boolean
+  hasRun: (runId: string) => boolean
+}
+
+export interface EngineProject {
+  clips: Clip[]
+  tracks: Track[]
+  markers: Marker[]
+  aspect: AspectId
+  fps: number
+  media: { id: string; name: string; kind: 'video' | 'audio' | 'image'; duration: number; hasAudio: boolean }[]
+}
+export interface EngineResult {
+  ok: boolean
+  error?: string
+  results: Record<string, unknown>[]
+  failedAt?: number
 }
 
 export interface MediaAsset { id: string; name: string; kind: 'video' | 'audio' | 'image'; duration: number; hasAudio: boolean; file: File; url: string }
@@ -686,6 +709,64 @@ export function EditorProvider({ children }: { children: ReactNode }) {
 
   const setAspect = useCallback((id: AspectId) => set({ aspect: id }), [set])
 
+  const uiRef = useRef(ui)
+  uiRef.current = ui
+  const checkpoints = useRef(new Map<string, EngineProject>())
+  const activeRun = useRef<string | null>(null)
+
+  const getProject = useCallback((): EngineProject => ({
+    clips: clipsRef.current,
+    tracks: tracksRef.current,
+    markers: markersRef.current,
+    aspect: uiRef.current.aspect,
+    fps: uiRef.current.fps,
+    media: mediaRef.current.map(({ id, name, kind, duration, hasAudio }) => ({ id, name, kind, duration, hasAudio })),
+  }), [])
+
+  const applyEngineOps = useCallback((ops: unknown[], meta: { runId: string; label?: string }): EngineResult => {
+    const before = getProject()
+    const out = applyOps(before, ops) as { ok: boolean; state: EngineProject; error?: string; results: Record<string, unknown>[]; failedAt?: number }
+    if (!out.ok) return { ok: false, error: out.error, results: out.results, failedAt: out.failedAt }
+    const created = new Set(out.results.flatMap((r) => (Array.isArray(r.created) ? (r.created as string[]) : [])))
+    const nextClips = out.state.clips.map((c) => (created.has(c.id) ? { ...c, ai: 'pending' as const, aiBatch: meta.runId } : c))
+    const firstOfRun = activeRun.current !== meta.runId
+    if (firstOfRun) checkpoints.current.set(meta.runId, before)
+    activeRun.current = meta.runId
+    clipsRef.current = nextClips
+    tracksRef.current = out.state.tracks
+    markersRef.current = out.state.markers
+    lastKey.current = null
+    setHist((h) => ({ present: nextClips, past: firstOfRun ? [...h.past.slice(-60), h.present] : h.past, future: [] }))
+    setTracks(out.state.tracks)
+    setMarkers(out.state.markers)
+    if (out.state.aspect !== uiRef.current.aspect) {
+      uiRef.current = { ...uiRef.current, aspect: out.state.aspect }
+      setUi((u) => ({ ...u, aspect: out.state.aspect }))
+    }
+    markDirty()
+    return { ok: true, results: out.results }
+  }, [getProject, markDirty])
+
+  const hasRun = useCallback((runId: string) => checkpoints.current.has(runId), [])
+
+  const revertRun = useCallback((runId: string) => {
+    const before = checkpoints.current.get(runId)
+    if (!before) return false
+    clipsRef.current = before.clips
+    tracksRef.current = before.tracks
+    markersRef.current = before.markers
+    lastKey.current = null
+    setHist((h) => ({ present: before.clips, past: [...h.past.slice(-60), h.present], future: [] }))
+    setTracks(before.tracks)
+    setMarkers(before.markers)
+    uiRef.current = { ...uiRef.current, aspect: before.aspect }
+    setUi((u) => ({ ...u, aspect: before.aspect, selection: [] }))
+    checkpoints.current.delete(runId)
+    if (activeRun.current === runId) activeRun.current = null
+    markDirty()
+    return true
+  }, [markDirty])
+
   const aspectDef = ASPECTS.find((a) => a.id === ui.aspect)!
   const dims = ui.aspect === 'custom' ? ui.custom : { w: aspectDef.w, h: aspectDef.h }
   const portrait = dims.h > dims.w
@@ -731,6 +812,10 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     resolveBatch,
     save,
     setAspect,
+    getProject,
+    applyEngineOps,
+    revertRun,
+    hasRun,
   }
 
   return (

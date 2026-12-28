@@ -1,0 +1,1 @@
+{"id":"lower-third","name":"Lower third","category":"identificação","description":"Faixa com nome e cargo que entra pela esquerda e sai suavemente.","defaultDuration":4,"params":{"name":"Nome Sobrenome","role":"Cargo ou contexto","accent":"#7c6cff","text":"#ffffff","panel":"#111218"}}

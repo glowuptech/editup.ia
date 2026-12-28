@@ -1,0 +1,1 @@
+{"id":"progress-bar","name":"Barra de progresso","category":"elemento","description":"Barra fina no topo ou rodapé que acompanha a duração do clipe.","defaultDuration":10,"params":{"color":"#7c6cff","track":"#ffffff","thickness":0.01,"bottom":true}}

@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils'
 import EditingWorkflow from '../EditingWorkflow'
 import { toLegacy, fromLegacy, legacyAssets } from '@/lib/editup/legacy-bridge'
 import { Dropdown, IconButton, MenuList, PanelHeader } from './ui-kit'
+import { runAgent } from '@/lib/agent/client.mjs'
 
 /* ---------------- Tipos ---------------- */
 
@@ -47,6 +48,31 @@ interface Step {
 }
 
 type Decision = 'pending' | 'accepted' | 'rejected' | 'undone'
+
+interface ToolEvent {
+  id: string
+  name: string
+  status: 'running' | 'ok' | 'error'
+  summary: string
+}
+
+const TOOL_LABELS: Record<string, string> = {
+  get_timeline: 'Lendo a timeline',
+  list_media: 'Listando mídias',
+  apply_ops: 'Aplicando edição',
+  analyze_timeline: 'Auditando a timeline',
+  sample_frames: 'Olhando quadros da mídia',
+  preview_timeline_frames: 'Revisando o resultado',
+  transcribe_media: 'Transcrevendo a fala',
+  list_skills: 'Consultando skills',
+  read_skill: 'Lendo skill',
+  read_skill_file: 'Lendo arquivo da skill',
+  run_skill_script: 'Executando script da skill',
+  list_templates: 'Consultando modelos',
+  read_template: 'Lendo modelo',
+  validate_composition: 'Validando composição',
+  delegate: 'Consultando modelo especialista',
+}
 
 interface Msg {
   id: string
@@ -61,6 +87,8 @@ interface Msg {
   changes?: { clips: number; markers: number }
   decision?: Decision
   model?: string
+  tools?: ToolEvent[]
+  startedAt?: number
 }
 
 interface Shortcut {
@@ -215,30 +243,34 @@ export function CopilotPanel() {
     const prompt = text.trim()
     if (!prompt || busy) return
     if (shortcutId === 'montage' || shortcutId === 'captions' || shortcutId === 'template') { setWorkflow(shortcutId === 'template' ? 'templates' : shortcutId); return }
+    const runId = uid('run')
     const userMsg: Msg = { id: uid('m'), role: 'user', text: prompt, attachments: attach }
-    const aMsg: Msg = { id: uid('m'), role: 'assistant', text: 'Consultando a OpenAI…', status: 'running', model: 'gpt-4.1-mini' }
+    const aMsg: Msg = { id: uid('m'), role: 'assistant', text: '', status: 'running', model, tools: [], startedAt: Date.now(), batchId: runId, processOpen: true }
+    const history = messages
+      .filter((m) => m.text && m.status !== 'running')
+      .slice(-10)
+      .map((m) => ({ role: m.role, content: m.text }))
     setMessages(m => [...m, userMsg, aMsg])
     setInput(''); setAttach([]); setBusy(true); stick.current = true
     const controller = new AbortController()
     requestRef.current = controller
+    const patch = (fn: (m: Msg) => Msg) => setMessages(ms => ms.map(m => m.id === aMsg.id ? fn(m) : m))
+    const finish = (text: string, status: Msg['status']) => {
+      const touched = ed.hasRun(runId)
+      const clipsMade = touched ? ed.getProject().clips.filter((c) => c.aiBatch === runId).length : 0
+      patch(m => ({ ...m, text, status, elapsedMs: Date.now() - (m.startedAt ?? Date.now()), changes: touched ? { clips: clipsMade, markers: 0 } : undefined, decision: touched ? 'pending' : undefined }))
+    }
     try {
-      const response = await fetch('/api/copilot', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ prompt }), signal: controller.signal })
-      const result = await response.json()
-      if (!response.ok) throw Error(result.error || 'Falha ao consultar a OpenAI.')
-      let reply = ''
-      switch (result.action) {
-        case 'vertical': ed.setAspect('9:16'); reply = 'Formato vertical 9:16 aplicado.'; break
-        case 'horizontal': ed.setAspect('16:9'); reply = 'Formato horizontal 16:9 aplicado.'; break
-        case 'square': ed.setAspect('1:1'); reply = 'Formato quadrado 1:1 aplicado.'; break
-        case 'split': ed.splitAt(playback.getT()); reply = 'Clipe dividido no cursor, se houver mídia neste ponto.'; break
-        case 'remove': ed.deleteSelected(); reply = 'Clipes selecionados removidos da sequência.'; break
-        case 'montage': setWorkflow('montage'); reply = 'Abrindo análise de montagem para revisão.'; break
-        case 'captions': setWorkflow('captions'); reply = 'Abrindo transcrição para revisão das legendas.'; break
-        default: reply = 'Não consegui mapear esse pedido para uma edição segura. Tente pedir um formato, divisão ou remoção específica.'
-      }
-      setMessages(ms => ms.map(m => m.id === aMsg.id ? {...m, text: reply, status: 'done'} : m))
+      const outcome = await runAgent({
+        prompt, history, model, ed, runId, signal: controller.signal,
+        onEvent: (event: { type: string; id?: string; name?: string; ok?: boolean; summary?: string }) => {
+          if (event.type === 'tool_start') patch(m => ({ ...m, tools: [...(m.tools ?? []), { id: event.id!, name: event.name!, status: 'running', summary: '' }] }))
+          if (event.type === 'tool_end') patch(m => ({ ...m, tools: (m.tools ?? []).map(t => t.id === event.id ? { ...t, status: event.ok ? 'ok' : 'error', summary: event.summary ?? '' } : t) }))
+        },
+      })
+      finish(outcome.text, 'done')
     } catch (error) {
-      setMessages(ms => ms.map(m => m.id === aMsg.id ? {...m, text: controller.signal.aborted ? 'Consulta cancelada.' : error instanceof Error ? error.message : 'Falha no copiloto.', status: 'done'} : m))
+      finish(controller.signal.aborted ? 'Execução interrompida. O que já foi aplicado continua na timeline e pode ser revertido.' : error instanceof Error ? error.message : 'Falha no copiloto.', controller.signal.aborted ? 'stopped' : 'done')
     } finally { requestRef.current = null; setBusy(false) }
   }
 
@@ -246,7 +278,8 @@ export function CopilotPanel() {
 
   const decide = (msg: Msg, d: Decision) => {
     if (!msg.batchId) return
-    ed.resolveBatch(msg.batchId, d === 'accepted' ? 'accepted' : d === 'rejected' ? 'rejected' : 'undone')
+    if (d === 'accepted') ed.resolveBatch(msg.batchId, 'accepted')
+    else if (!ed.revertRun(msg.batchId)) ed.resolveBatch(msg.batchId, d === 'rejected' ? 'rejected' : 'undone')
     setMessages((ms) => ms.map((m) => (m.id === msg.id ? { ...m, decision: d } : m)))
   }
 
@@ -542,6 +575,34 @@ function AssistantMessage({ msg, onToggle, onDecide, onCode }: { msg: Msg; onTog
           </div>
         )}
 
+        {msg.tools && (msg.tools.length > 0 || running) && (
+          <div className="rounded-lg border border-border bg-background/40">
+            <button type="button" onClick={onToggle} aria-expanded={msg.processOpen} className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-[11px] outline-none focus-visible:ring-1 focus-visible:ring-ring">
+              {running ? <Loader2 className="size-3 animate-spin text-primary" aria-hidden /> : <Check className="size-3 text-ai" aria-hidden />}
+              <span className={cn('flex-1 truncate font-medium', running && 'eu-shimmer')}>
+                {running ? (msg.tools.length ? TOOL_LABELS[msg.tools[msg.tools.length - 1].name] ?? msg.tools[msg.tools.length - 1].name : 'Pensando…') : msg.status === 'stopped' ? 'Interrompido' : `Concluído em ${fmtSec(msg.elapsedMs ?? 0)}`}
+              </span>
+              <span className="text-muted-foreground">{msg.tools.length} {msg.tools.length === 1 ? 'passo' : 'passos'}</span>
+              <ChevronDown className={cn('size-3 text-muted-foreground transition-transform', !msg.processOpen && '-rotate-90')} aria-hidden />
+            </button>
+            {msg.processOpen && msg.tools.length > 0 && (
+              <ol className="flex flex-col gap-1 border-t border-border px-2.5 py-2">
+                {msg.tools.map((t) => (
+                  <li key={t.id} className="flex gap-2 text-[11px]">
+                    <span className="mt-0.5 shrink-0">
+                      {t.status === 'running' ? <Loader2 className="size-3 animate-spin text-primary" aria-hidden /> : t.status === 'ok' ? <Check className="size-3 text-ai" aria-hidden /> : <X className="size-3 text-destructive" aria-hidden />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={cn(t.status === 'error' ? 'text-destructive' : 'text-foreground/80')}>{TOOL_LABELS[t.name] ?? t.name}</span>
+                      {t.summary && <span className="ml-1.5 font-mono text-[10px] break-words text-muted-foreground">{t.summary}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        )}
+
         {(msg.text || streaming) && (
           <div>
             <Markdown text={msg.text} />
@@ -559,7 +620,7 @@ function AssistantMessage({ msg, onToggle, onDecide, onCode }: { msg: Msg; onTog
                 {(msg.decision === 'rejected' || msg.decision === 'undone') && 'Alterações revertidas'}
               </span>
               <span className="font-mono text-muted-foreground">
-                +{msg.changes.clips} clipes · +{msg.changes.markers} marc.
+                +{msg.changes.clips} clipes{msg.changes.markers > 0 && ` · +${msg.changes.markers} marc.`}
               </span>
             </div>
             <div className="mt-2 flex items-center gap-1.5">
