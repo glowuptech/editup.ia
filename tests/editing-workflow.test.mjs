@@ -7,7 +7,7 @@ import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs'
 import {credentialCookie} from '../lib/browser-integrations.mjs'
 import {fromLegacy,toLegacy} from '../lib/editup/legacy-bridge-core.mjs'
 import {legacyVolumeFromDecibels} from '../lib/speech-edit.mjs'
-import {phrasesFromWords,retakeCandidates,approvedRetakes,plannedPhraseCuts,protectedPauses,reviewPosition} from '../lib/montage-analysis.mjs'
+import {contextualPhraseBatches,phrasesFromWords,retakeCandidates,approvedRetakes,plannedPhraseCuts,protectedPauses,reviewPosition} from '../lib/montage-analysis.mjs'
 import {POST} from '../app/api/editing-skills/route.js'
 import {detectSilenceIfAvailable} from '../lib/ffmpeg-silence.mjs'
 
@@ -54,6 +54,23 @@ test('initial montage compacts every take gap while preserving linked audio timi
   assert.deepEqual(project.clips.map(clip=>clip.start),[0,0,60,60])
 })
 
+test('automatic gap compaction follows the longest picture lane, not a sparse B-roll lane',()=>{
+  const project=createProject()
+  project.tracks=[
+    {id:'broll',name:'B-roll',type:'video'},
+    {id:'main',name:'Principal',type:'video'},
+    {id:'audio',name:'Áudio',type:'audio'}
+  ]
+  project.clips=[
+    {id:'b1',track:'broll',assetId:'broll-1',start:60,sourceIn:0,length:60,name:'B-roll 1'},
+    {id:'b2',track:'broll',assetId:'broll-2',start:150,sourceIn:0,length:30,name:'B-roll 2'},
+    {id:'main-1',track:'main',assetId:'main-video',start:0,sourceIn:0,length:180,name:'Sequência principal'}
+  ]
+  const assembled=assembleSpeechEdit(project,{compactGaps:true})
+  assert.deepEqual(assembled.clips.filter(clip=>clip.track==='broll').map(clip=>clip.start),[60,150])
+  assert.equal(assembled.clips.find(clip=>clip.id==='main-1').length,180)
+})
+
 test('accepted speech cuts restore video and audio clips with their original media properties',()=>{
   const tracks=[
     {id:'v1',name:'Vídeo',short:'V1',kind:'video',locked:false,hidden:false,muted:false,solo:false},
@@ -62,6 +79,10 @@ test('accepted speech cuts restore video and audio clips with their original med
   const video={id:'video-1',trackId:'v1',name:'Take original',kind:'video',start:0,duration:10,offset:0,mediaId:'take',keyframes:[{id:'kf-1',prop:'scale',t:5,value:125}],props:{speed:1,scale:125,volume:0}}
   const audio={id:'audio-1',trackId:'a1',name:'Take original · áudio',kind:'audio',start:0,duration:10,offset:0,mediaId:'take',keyframes:[],props:{speed:1,scale:100,volume:68}}
   const legacy=toLegacy({name:'Projeto',aspect:'16:9',clips:[video,audio],tracks})
+  assert.ok(legacy.clips[0].linkId)
+  assert.equal(legacy.clips[0].linkId,legacy.clips[1].linkId)
+  const roundTrip=fromLegacy(legacy,[video,audio],tracks)
+  assert.equal(roundTrip[0].linkId,roundTrip[1].linkId)
   const edited=assembleSpeechEdit(legacy,{cuts:[{start:90,end:120}]})
   const restored=fromLegacy(edited,[video,audio],tracks)
   assert.deepEqual(restored.filter(clip=>clip.trackId==='v1').map(clip=>[
@@ -190,6 +211,15 @@ test('a clause continuation stays intact while a corroborated restart can be sug
   assert.deepEqual(cuts.map(({start,end})=>[start,end]),[[210,240]])
   assert.deepEqual(phrasesFromWords([{start:0,end:3,text:'Plano'},{start:3,end:8,text:'de'},{start:8,end:12,text:'saúde.'}])
     .map(phrase=>phrase.text),['Plano de saúde.'])
+})
+
+test('phrase review batches overlap with neighboring context without duplicating target decisions',()=>{
+  const phrases=Array.from({length:101},(_,id)=>({id,start:id*30,end:id*30+20,text:'Frase '+id}))
+  const batches=contextualPhraseBatches(phrases)
+  assert.deepEqual(batches.map(batch=>batch.target.length),[50,50,1])
+  assert.deepEqual(batches.map(batch=>batch.context.length),[55,56,6])
+  assert.deepEqual(batches.map(batch=>[batch.context[0].id,batch.context.at(-1).id]),[[0,54],[45,100],[95,100]])
+  assert.throws(()=>contextualPhraseBatches(phrases,0),/bloco/)
 })
 
 test('pauses can be found inside coarse segments without crossing words',()=>{

@@ -88,6 +88,7 @@ export interface Clip {
   offset: number
   thumb?: string
   mediaId?: string
+  linkId?: string
   text?: string
   color?: string
   transitionIn?: string

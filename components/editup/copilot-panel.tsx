@@ -30,7 +30,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEditor, usePlaybackControls } from '@/lib/editup/store'
-import { uid } from '@/lib/editup/types'
+import { makeProps, uid } from '@/lib/editup/types'
 import { cn } from '@/lib/utils'
 import EditingWorkflow from '../EditingWorkflow'
 import { toLegacy, fromLegacy, legacyAssets } from '@/lib/editup/legacy-bridge'
@@ -458,8 +458,12 @@ export function CopilotPanel() {
         <p className="mt-1.5 px-1 text-center text-[10px] text-muted-foreground">Enter envia · Shift+Enter quebra linha · arraste mídia da biblioteca para anexar</p>
       </div>
       {workflow && <EditingWorkflow initial={{id:workflow}} project={legacy} assets={legacyAssets(ed.media)}
-        onClose={() => setWorkflow(null)} onApply={(_: unknown, next: {clips:Array<Record<string,any>>}) => {
-          ed.mutate(() => fromLegacy(next, ed.clips, ed.tracks)); setWorkflow(null)
+        onClose={() => setWorkflow(null)} onApply={(base: unknown, next: {clips:Array<Record<string,any>>}, mapFrame: (frame: number) => number) => {
+          if (base !== legacy) return false
+          ed.mutate(() => fromLegacy(next, ed.clips, ed.tracks, makeProps))
+          playback.setT(mapFrame(Math.round(playback.getT() * 30)) / 30)
+          setWorkflow(null)
+          return true
         }} />}
     </section>
   )

@@ -167,6 +167,7 @@ interface EditorApi extends UIState {
   removeKeyframe: (clipId: string, kfId: string) => void
   splitAt: (t: number, onlyIds?: string[]) => void
   deleteSelected: () => void
+  unlinkClips: (ids: string[]) => void
   duplicateSelected: () => void
   addFromLibrary: (items: LibraryItem[], t: number, trackId?: string) => void
   addMarker: (t: number, label?: string) => void
@@ -402,20 +403,32 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   const splitAt = useCallback(
     (t: number, onlyIds?: string[]) => {
       const newSel: string[] = []
+      const suffixLinks = new Map<string, string>()
       const compute = (cs: Clip[]) => {
-        const sel = new Set(onlyIds ?? ui.selection)
-        const hasSel = !!onlyIds || cs.some((c) => sel.has(c.id) && t > c.start && t < c.start + c.duration)
+        const requested = new Set(onlyIds ?? ui.selection)
+        for (const clip of cs) {
+          if (clip.linkId && requested.has(clip.id)) {
+            cs.filter((item) => item.linkId === clip.linkId).forEach((item) => requested.add(item.id))
+          }
+        }
+        const hasSel = !!onlyIds || cs.some((c) => requested.has(c.id) && t > c.start && t < c.start + c.duration)
+        const lockedLinks = new Set(cs.filter((clip) => clip.linkId && cs.some((item) => item.linkId === clip.linkId && trackById.get(item.trackId)?.locked)).map((clip) => clip.linkId))
         const out: Clip[] = []
         for (const c of cs) {
-          const eligible = (hasSel ? sel.has(c.id) : true) && t > c.start + 0.05 && t < c.start + c.duration - 0.05 && !trackById.get(c.trackId)?.locked
+          const eligible = (hasSel ? requested.has(c.id) : true) && t > c.start + 0.05 && t < c.start + c.duration - 0.05 && !trackById.get(c.trackId)?.locked && !(c.linkId && lockedLinks.has(c.linkId))
           if (!eligible) {
             out.push(c)
             continue
           }
           const rel = t - c.start
+          const suffixLink = c.linkId
+            ? suffixLinks.get(c.linkId) ?? uid('link')
+            : undefined
+          if (c.linkId && !suffixLinks.has(c.linkId)) suffixLinks.set(c.linkId, suffixLink!)
           const second: Clip = {
             ...c,
             id: uid('c'),
+            ...(suffixLink ? { linkId: suffixLink } : {}),
             start: t,
             duration: +(c.duration - rel).toFixed(3),
             offset: c.offset + rel * c.props.speed,
@@ -436,17 +449,39 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   )
 
   const deleteSelected = useCallback(() => {
-    const sel = new Set(ui.selection)
-    mutate((cs) => cs.filter((c) => !(sel.has(c.id) && !trackById.get(c.trackId)?.locked)))
+    const requested = new Set(ui.selection)
+    for (const clip of clips) {
+      if (clip.linkId && requested.has(clip.id)) {
+        clips.filter((item) => item.linkId === clip.linkId).forEach((item) => requested.add(item.id))
+      }
+    }
+    const blocked = new Set(clips.filter((clip) => requested.has(clip.id) && trackById.get(clip.trackId)?.locked)
+      .flatMap((clip) => clip.linkId ? clips.filter((item) => item.linkId === clip.linkId).map((item) => item.id) : [clip.id]))
+    mutate((cs) => cs.filter((c) => !requested.has(c.id) || blocked.has(c.id)))
     setUi((u) => ({ ...u, selection: [] }))
-  }, [mutate, ui.selection, trackById])
+  }, [mutate, ui.selection, trackById, clips])
+
+  const unlinkClips = useCallback((ids: string[]) => {
+    const selected = new Set(ids)
+    const links = new Set(clips.filter((clip) => selected.has(clip.id)).map((clip) => clip.linkId).filter(Boolean))
+    if (!links.size) return
+    mutate((cs) => cs.map((clip) => {
+      if (!clip.linkId || !links.has(clip.linkId)) return clip
+      const unlinked = { ...clip }
+      delete unlinked.linkId
+      return unlinked
+    }))
+  }, [mutate, clips])
 
   const duplicateSelected = useCallback(() => {
     const sel = new Set(ui.selection)
     const ids: string[] = []
     const add: Clip[] = []
+    const duplicatedLinks = new Map<string, string>()
     for (const c of clips.filter((c) => sel.has(c.id))) {
-      const copy = resolveOverlap([...clips, ...add], { ...c, id: uid('c'), start: c.start + c.duration, keyframes: c.keyframes.map((k) => ({ ...k, id: uid('kf') })) })
+      const linkId = c.linkId ? duplicatedLinks.get(c.linkId) ?? uid('link') : undefined
+      if (c.linkId && !duplicatedLinks.has(c.linkId)) duplicatedLinks.set(c.linkId, linkId!)
+      const copy = resolveOverlap([...clips, ...add], { ...c, ...(linkId ? { linkId } : {}), id: uid('c'), start: c.start + c.duration, keyframes: c.keyframes.map((k) => ({ ...k, id: uid('kf') })) })
       add.push(copy)
       ids.push(copy.id)
     }
@@ -458,6 +493,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   const addFromLibrary = useCallback(
     (items: LibraryItem[], t: number, trackId?: string) => {
       const added: string[] = []
+      let nextTracks = tracks
       const compute = (cs: Clip[]) => {
         let list = cs
         let cursor = t
@@ -493,17 +529,33 @@ export function EditorProvider({ children }: { children: ReactNode }) {
             props: makeProps(kind === 'subtitle' ? { fontSize: 54, fontWeight: 800, stroke: 3, y: 34 } : kind === 'effect' ? { intensity: 60 } : {}),
           }
           const placed = resolveOverlap(list, base)
-          list = [...list, placed]
-          added.push(placed.id)
           if (asset?.kind === 'video' && asset.hasAudio) {
-            const audioTrack = tracks.find(tr => tr.kind === 'audio' && !tr.locked && !list.some(c => c.trackId === tr.id && c.start < placed.start + placed.duration && c.start + c.duration > placed.start))
-            if (audioTrack) list.push({ ...placed, id: uid('c'), trackId: audioTrack.id, kind: 'audio', name: `${item.name} · áudio`, thumb: undefined })
+            const linkId = uid('link')
+            const linkedPicture = { ...placed, linkId }
+            let audioTrack = nextTracks.find(tr => tr.kind === 'audio' && !tr.locked && !list.some(c => c.trackId === tr.id && c.start < placed.start + placed.duration && c.start + c.duration > placed.start))
+            if (!audioTrack) {
+              const number = nextTracks.filter(tr => tr.kind === 'audio').length + 1
+              audioTrack = { id: uid('t'), name: `Áudio ${number}`, short: `A${number}`, kind: 'audio', locked: false, hidden: false, muted: false, solo: false }
+              nextTracks = [...nextTracks, audioTrack]
+            }
+            list = [...list, linkedPicture, {
+              ...placed, id: uid('c'), trackId: audioTrack.id, kind: 'audio', linkId,
+              name: `${item.name} · áudio`, thumb: undefined,
+            }]
+            added.push(placed.id)
+          } else {
+            list = [...list, placed]
+            added.push(placed.id)
           }
           cursor = placed.start + placed.duration
         }
         return list
       }
       const next = compute(clips)
+      if (nextTracks !== tracks) {
+        tracksRef.current = nextTracks
+        setTracks(nextTracks)
+      }
       mutate(() => next)
       if (added.length) setUi((u) => ({ ...u, selection: added }))
     },
@@ -575,7 +627,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
       const kind = file.type.startsWith('audio/') ? 'audio' : file.type.startsWith('image/') ? 'image' : 'video'
       const url = URL.createObjectURL(file)
       let duration = 5
-      let hasAudio = kind === 'video' ? Boolean(await hasAudioTrack(file).catch(() => false)) : false
+      let hasAudio = kind === 'video' ? (await hasAudioTrack(file).catch(() => undefined)) ?? true : false
       if (kind !== 'image') {
         try {
           duration = await new Promise<number>((resolve, reject) => {
@@ -668,6 +720,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     removeKeyframe,
     splitAt,
     deleteSelected,
+    unlinkClips,
     duplicateSelected,
     addFromLibrary,
     addMarker,

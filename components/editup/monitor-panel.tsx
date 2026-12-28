@@ -285,7 +285,6 @@ export function MonitorPanel() {
                   const y = valueAt(c, 'y', p.y, pb.t)
                   const rot = valueAt(c, 'rotation', p.rotation, pb.t)
                   let op = valueAt(c, 'opacity', p.opacity, pb.t) / 100
-                  if (c.transitionIn && pb.t - c.start < 0.6) op *= Math.min(1, (pb.t - c.start) / 0.6)
                   return (
                     <div
                       key={c.id}
