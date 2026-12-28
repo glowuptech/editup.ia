@@ -1,5 +1,6 @@
 import {z} from 'zod'
 import {openAIKey, OpenAIAccessError} from '../../../../lib/openai-access.mjs'
+import {openAIFailure} from '../../../../lib/openai-errors.mjs'
 import {listSkills, readSkill, readSkillFile, runSkillScript, SkillError} from '../../../../lib/skills/registry.mjs'
 import {listTemplates, readTemplate} from '../../../../lib/templates/registry.mjs'
 import {validateComposition} from '../../../../lib/composition/validate.mjs'
@@ -37,7 +38,10 @@ async function delegate(request, args, models) {
       input: `${String(args.task).slice(0, 8000)}${args.context ? `\n\nContexto:\n${String(args.context).slice(0, 20000)}` : ''}`,
     }),
   })
-  if (!response.ok) throw new SkillError(`O modelo ${role} recusou a consulta (${response.status}).`, 502)
+  if (!response.ok) {
+    const failure = await openAIFailure(response, `agent/tool:${role}`)
+    throw new SkillError(failure.body.error, failure.status)
+  }
   const result = await response.json()
   const text = result.output?.find(item => item.type === 'message')?.content?.find(part => part.type === 'output_text')?.text ?? ''
   return {role, model: chosen, text}

@@ -1,5 +1,6 @@
 import {z} from 'zod'
 import {openAIKey,OpenAIAccessError} from '../../../lib/openai-access.mjs'
+import {openAIFailure} from '../../../lib/openai-errors.mjs'
 import {languages,specialistPrompts} from '../../../lib/editing-skills.mjs'
 import {detectSilence,detectSilenceIfAvailable} from '../../../lib/ffmpeg-silence.mjs'
 
@@ -39,8 +40,10 @@ async function ask(key,path,params) {
     method:'POST',signal:AbortSignal.timeout(45000),redirect:'error',cache:'no-store',
     ...params,headers:{Authorization:'Bearer '+key,...params.headers}
   })
-  if (!response.ok) throw new OpenAIAccessError(response.status===429?429:502,
-    response.status===429?'Limite de uso da OpenAI atingido. Confira a cota.':'A OpenAI recusou a análise. Confira as permissões da chave e a cota.')
+  if (!response.ok) {
+    const failure=await openAIFailure(response,'editing-skills:'+path)
+    throw new OpenAIAccessError(failure.status,failure.body.error)
+  }
   return response.json()
 }
 

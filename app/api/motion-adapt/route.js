@@ -1,5 +1,6 @@
 import {z} from 'zod'
 import {openAIKey,OpenAIAccessError} from '../../../lib/openai-access.mjs'
+import {openAIFailure} from '../../../lib/openai-errors.mjs'
 
 export const runtime='nodejs'
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
@@ -22,8 +23,10 @@ export async function POST(request){
         input:JSON.stringify({...parsed.data,sourceCode:parsed.data.sourceCode.slice(0,16000),prompt:parsed.data.prompt.slice(0,4000)}),text:{format:{type:'json_schema',name:'editup_motion_text',strict:true,
           schema:{type:'object',properties:{text:{type:'string'},reason:{type:'string'}},required:['text','reason'],additionalProperties:false}}}})
     })
-    if(response.status===429)return reply({error:'A OpenAI atingiu o limite de uso. Confira a cota nas configurações.'},429)
-    if(!response.ok)return reply({error:'A OpenAI recusou a adaptação. Confira a chave e o modelo.'},502)
+    if(!response.ok){
+      const failure=await openAIFailure(response,'motion-adapt')
+      return reply(failure.body,failure.status)
+    }
     const result=await response.json()
     const outputText=result.output?.find(item=>item.type==='message')?.content?.find(part=>part.type==='output_text')?.text
     if(result.status!=='completed'||!outputText)return reply({error:'A OpenAI não retornou uma sugestão completa.'},502)

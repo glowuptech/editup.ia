@@ -1,4 +1,5 @@
 import {openAIKey, OpenAIAccessError} from '../../../../lib/openai-access.mjs'
+import {openAIFailure} from '../../../../lib/openai-errors.mjs'
 import {DEFAULT_MODEL} from '../../../../lib/agent/tools.mjs'
 
 export const runtime = 'nodejs'
@@ -10,7 +11,10 @@ export async function GET(request) {
   try {
     const apiKey = await openAIKey(request)
     const response = await fetch('https://api.openai.com/v1/models', {headers: {Authorization: 'Bearer ' + apiKey}, signal: AbortSignal.timeout(15000), cache: 'no-store', redirect: 'error'})
-    if (!response.ok) return reply({models: [DEFAULT_MODEL], default: DEFAULT_MODEL, warning: 'Não foi possível listar os modelos da conta.'})
+    if (!response.ok) {
+      const failure = await openAIFailure(response, 'agent/models')
+      return reply(failure.body, failure.status)
+    }
     const data = await response.json()
     const models = (data.data ?? []).map(m => m.id).filter(chatModel).sort()
     return reply({models: models.includes(DEFAULT_MODEL) ? models : [DEFAULT_MODEL, ...models], default: DEFAULT_MODEL})
