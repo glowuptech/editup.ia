@@ -12,6 +12,7 @@ import {
   Settings,
   Sparkles,
   Undo2,
+  Wand2,
   Check,
 } from 'lucide-react'
 import { useEditor } from '@/lib/editup/store'
@@ -104,6 +105,13 @@ export function TopBar() {
 
       <div className="mx-1 h-4 w-px bg-border" />
 
+      <button
+        type="button"
+        onClick={() => ed.set({ dialog: 'autoedit' })}
+        className="flex h-7 items-center gap-1.5 rounded-md border border-primary/50 bg-primary/10 px-2.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/20"
+      >
+        <Wand2 className="size-3.5" aria-hidden /> AutoEdit
+      </button>
       <button
         type="button"
         onClick={ed.save}

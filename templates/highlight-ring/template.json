@@ -1,0 +1,1 @@
+{"id":"highlight-ring","name":"Anel de destaque","category":"destaque","description":"Círculo que se desenha em torno de um ponto, com rótulo.","defaultDuration":2.5,"params":{"x":0.5,"y":0.45,"radius":0.16,"label":"","accent":"#ffd23f"}}

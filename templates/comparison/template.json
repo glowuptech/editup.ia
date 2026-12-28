@@ -1,0 +1,1 @@
+{"id":"comparison","name":"Comparação A contra B","category":"dados","description":"Dois painéis lado a lado com selo VS.","defaultDuration":4,"params":{"titleA":"Antes","valueA":"10","labelA":"","titleB":"Depois","valueB":"30","labelB":"","colorA":"#3a3f5c","colorB":"#7c6cff","y":0.3}}

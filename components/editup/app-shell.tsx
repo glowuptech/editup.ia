@@ -12,6 +12,7 @@ import { InspectorPanel } from './inspector-panel'
 import { ExportDialog, ProjectsDialog } from './dialogs'
 import { ResizeHandle } from './ui-kit'
 import { SettingsDialog } from './settings-dialog'
+import { AutoEditDialog } from './autoedit-dialog'
 
 function useShortcuts() {
   const ed = useEditor()
@@ -124,6 +125,7 @@ export function AppShell() {
       {ed.dialog === 'export' && <ExportDialog />}
       {ed.dialog === 'settings' && <SettingsDialog />}
       {ed.dialog === 'projects' && <ProjectsDialog />}
+      {ed.dialog === 'autoedit' && <AutoEditDialog />}
     </div>
   )
 }

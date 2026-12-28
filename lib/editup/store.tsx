@@ -63,7 +63,7 @@ interface UIState {
   monWPortrait: number
   monWLandscape: number
   tlH: number
-  dialog: null | 'export' | 'settings' | 'projects'
+  dialog: null | 'export' | 'settings' | 'projects' | 'autoedit'
   settingsSection: string
   safeGuides: boolean
   previewZoom: number

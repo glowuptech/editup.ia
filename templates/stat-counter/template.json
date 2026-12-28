@@ -1,0 +1,1 @@
+{"id":"stat-counter","name":"Contador de número","category":"dados","description":"Número ou porcentagem que sobe animado com rótulo.","defaultDuration":3.5,"params":{"value":50,"prefix":"","suffix":"%","decimals":0,"label":"Descrição","accent":"#ffd23f","text":"#ffffff","panel":"rgba(12,12,18,0.82)","y":0.36}}

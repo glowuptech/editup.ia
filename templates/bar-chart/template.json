@@ -1,0 +1,1 @@
+{"id":"bar-chart","name":"Gráfico de barras","category":"dados","description":"Barras animadas para comparar até 6 valores.","defaultDuration":4.5,"params":{"title":"Título","items":[{"label":"A","value":40},{"label":"B","value":70}],"suffix":"","accent":"#ffd23f","secondary":"#7c6cff","text":"#ffffff","panel":"rgba(12,12,18,0.86)","y":0.28}}

@@ -1,0 +1,1 @@
+{"id":"particle-burst","name":"Explosão de partículas","category":"celebração","description":"Confete determinístico para resultados e celebrações.","defaultDuration":1.6,"params":{"x":0.5,"y":0.5,"count":36,"spread":0.45,"colors":["#ffd23f","#ff3b5c","#7c6cff","#ffffff"]}}
