@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createProject,applyOperation} from '../lib/timeline.mjs'
 import {assembleSpeechEdit,speechClips} from '../lib/speech-edit.mjs'
-import {createWave,silenceRanges} from '../lib/speech-audio.mjs'
+import {createWave,silenceRanges,MIN_TRANSCRIPTION_AUDIO_BYTES} from '../lib/speech-audio.mjs'
 import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs'
 import {credentialCookie} from '../lib/browser-integrations.mjs'
 import {fromLegacy,toLegacy} from '../lib/editup/legacy-bridge-core.mjs'
@@ -123,6 +123,23 @@ test('audio preprocessing encodes a mono WAV and suggests only sustained quiet r
 test('silence analysis is optional and does not stop speech transcription',async()=>{
   assert.deepEqual(await detectSilenceIfAvailable(new Blob(),async()=>[{start:1,end:2}]),[{start:1,end:2}])
   assert.deepEqual(await detectSilenceIfAvailable(new Blob(),async()=>{throw Error('FFmpeg unavailable')}),[])
+})
+
+test('the speech endpoint rejects audio shorter than OpenAI minimum before sending it',async t=>{
+  const previous=process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
+  process.env.EDITUP_BROWSER_INTEGRATIONS_KEY='34'.repeat(32)
+  t.after(()=>{
+    if(previous===undefined)delete process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
+    else process.env.EDITUP_BROWSER_INTEGRATIONS_KEY=previous
+  })
+  const url='https://editup.invalid/api/editing-skills'
+  const cookie=credentialCookie(new Request(url),'openai',{key:'sk-workflow-test'}).split(';')[0]
+  t.mock.method(globalThis,'fetch',async()=>{assert.fail('Áudio curto não deve ser enviado à OpenAI')})
+  const form=new FormData()
+  form.set('audio',createWave(new Float32Array((MIN_TRANSCRIPTION_AUDIO_BYTES-44)/2-1)),'sample.wav')
+  const result=await POST(new Request(url,{method:'POST',headers:{Cookie:cookie,Origin:'https://editup.invalid'},body:form}))
+  assert.equal(result.status,400)
+  assert.match((await result.json()).error,/pelo menos 0,1 segundo/)
 })
 
 test('the speech endpoint requires access and returns timestamped segments without provider secrets',async t=>{

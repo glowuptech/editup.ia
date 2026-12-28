@@ -3,6 +3,7 @@ import {openAIKey,OpenAIAccessError} from '../../../lib/openai-access.mjs'
 import {openAIFailure} from '../../../lib/openai-errors.mjs'
 import {languages,specialistPrompts} from '../../../lib/editing-skills.mjs'
 import {detectSilence,detectSilenceIfAvailable} from '../../../lib/ffmpeg-silence.mjs'
+import {MIN_TRANSCRIPTION_AUDIO_BYTES} from '../../../lib/speech-audio.mjs'
 
 export const runtime='nodejs'
 export const maxDuration=60
@@ -57,8 +58,8 @@ export async function POST(request) {
       const incoming=await request.formData()
       const file=incoming.get('audio')
       const precision=incoming.get('precision')
-      if (!(file instanceof File) || file.type!=='audio/wav' || file.size<44 || file.size>2000000) {
-        return reply({error:'Envie um trecho WAV válido.'},400)
+      if (!(file instanceof File) || file.type!=='audio/wav' || file.size<MIN_TRANSCRIPTION_AUDIO_BYTES || file.size>2000000) {
+        return reply({error:'O trecho de áudio precisa ter pelo menos 0,1 segundo e ser um WAV válido.'},400)
       }
       const form=new FormData()
       form.set('file',file,'fala.wav')
