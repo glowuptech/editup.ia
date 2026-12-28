@@ -1,5 +1,6 @@
 import {z} from 'zod'
 import {openAIKey,OpenAIAccessError} from '../../../lib/openai-access.mjs'
+import {openAIFailure} from '../../../lib/openai-errors.mjs'
 import {actions} from '../../../lib/copilot.mjs'
 
 export const runtime='nodejs'
@@ -34,8 +35,10 @@ export async function POST(request) {
           schema:images?focusSchema:actionSchema}}
       })
     })
-    if (response.status===429) return reply({error:'A OpenAI atingiu o limite de uso. Confira a cota na engrenagem.'},429)
-    if (!response.ok) return reply({error:'A OpenAI recusou a consulta. Verifique a chave e o modelo na configuração.'},502)
+    if (!response.ok) {
+      const failure=await openAIFailure(response,'copilot')
+      return reply(failure.body,failure.status)
+    }
     const result=await response.json()
     const message=result.output?.find(item=>item.type==='message')
     const text=message?.content?.find(part=>part.type==='output_text')?.text

@@ -1,5 +1,6 @@
 import {z} from 'zod'
 import {openAIKey, OpenAIAccessError} from '../../../../lib/openai-access.mjs'
+import {openAIFailure} from '../../../../lib/openai-errors.mjs'
 import {SYSTEM_PROMPT, toResponsesTools, DEFAULT_MODEL} from '../../../../lib/agent/tools.mjs'
 
 export const runtime = 'nodejs'
@@ -28,10 +29,9 @@ export async function POST(request) {
         ...(reasoning(model) ? {include: ['reasoning.encrypted_content']} : {}),
       }),
     })
-    if (response.status === 429) return reply({error: 'A OpenAI atingiu o limite de uso. Confira a cota na engrenagem.'}, 429)
     if (!response.ok) {
-      const detail = await response.json().catch(() => null)
-      return reply({error: `A OpenAI recusou a consulta${detail?.error?.message ? `: ${String(detail.error.message).slice(0, 240)}` : '.'}`}, 502)
+      const failure = await openAIFailure(response, 'agent/step')
+      return reply(failure.body, failure.status)
     }
     const result = await response.json()
     return reply({status: result.status, output: result.output ?? [], usage: result.usage ?? null})

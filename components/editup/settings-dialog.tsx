@@ -4,6 +4,7 @@ import { BrainCircuit, Cloud, CreditCard, KeyRound, Loader2, Settings2, ShieldCh
 import { useEditor } from '@/lib/editup/store'
 import { browserIntegration, saveBrowserIntegration } from '@/lib/browser-integrations-client.mjs'
 import { Modal } from './ui-kit'
+import { OpenAIDiagnostics } from './openai-diagnostics'
 
 type Provider = 'openai' | 'dropbox'
 type Status = {ready:boolean;openai:boolean;dropbox:boolean}
@@ -68,6 +69,7 @@ export function SettingsDialog() {
               {status?.[id]&&<div className="flex gap-2"><button disabled={!!busy} onClick={()=>action(id,'check')} className="rounded-md border border-border px-2 py-1 text-xs">Testar conexão</button><button disabled={!!busy} onClick={()=>action(id,'reset')} className="rounded-md border border-border px-2 py-1 text-xs">Remover deste navegador</button></div>}
             </div>}
           </div>)}
+          <OpenAIDiagnostics/>
           <p className="flex items-center gap-2 text-[11px] text-muted-foreground"><ShieldCheck className="size-3"/> As credenciais são protegidas no servidor e vinculadas a este navegador.</p>
         </>:<div className="space-y-3 text-xs text-muted-foreground"><p>Consulte o consumo de tokens e pagamentos diretamente no provedor.</p><a href="https://platform.openai.com/usage" target="_blank" rel="noopener noreferrer" className="block text-primary underline">Uso de tokens da OpenAI</a><a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer" className="block text-primary underline">Pagamentos da OpenAI</a><a href="https://vercel.com/dashboard" target="_blank" rel="noopener noreferrer" className="block text-primary underline">Cobrança da Vercel</a></div>}
       </div>
