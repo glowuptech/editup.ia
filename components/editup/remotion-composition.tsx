@@ -1,10 +1,11 @@
 'use client'
 
-import {useLayoutEffect, useRef} from 'react'
+import {useLayoutEffect, useMemo, useRef} from 'react'
 import {AbsoluteFill, Audio, Img, Sequence, Video, staticFile, useCurrentFrame, useVideoConfig} from 'remotion'
 import type {Clip, Track} from '../../lib/editup/types'
 import {drawComposition} from '../../lib/composition/browser.mjs'
 import {linearVolume} from '../../lib/editup/media-audio.mjs'
+import {orderVisualClips, resolveOverlayText} from '../../lib/editup/render-model.mjs'
 
 export type RenderMedia = {id: string; kind: 'video' | 'audio' | 'image'; src: string; hasAudio?: boolean}
 export type RemotionCompositionProps = {
@@ -15,6 +16,9 @@ export type RemotionCompositionProps = {
   height: number
   staticAssets?: boolean
 }
+
+type VisualEntry = {clip: Clip; asset?: RenderMedia; hasSeparateAudio: boolean; audioMuted: boolean}
+type CompositionLayers = {visual: VisualEntry[]; audio: Clip[]; mediaById: Map<string, RenderMedia>}
 
 function sourceFor(media: RenderMedia, staticAssets: boolean) {
   return staticAssets ? staticFile(media.src) : media.src
@@ -38,7 +42,7 @@ function CaptionMotion({clip, width, height, fps}: {clip: Clip; width: number; h
   const params = clip.params ?? {}
   const time = frame / fps
   const timedWords = Array.isArray(params.words) ? params.words as {w: string; s: number; e: number}[] : []
-  const plainWords = String(params.text ?? clip.name).split(/\\s+/).filter(Boolean)
+  const plainWords = String(params.text ?? clip.name).split(/\s+/).filter(Boolean)
   const words = timedWords.length ? timedWords.map(item => ({text: item.w, start: item.s, end: item.e})) : plainWords.map((text, index) => ({text, start: index / plainWords.length * Math.max(0.1, clip.duration - 0.3), end: clip.duration}))
   const position = params.position === 'upper' ? '18%' : params.position === 'center' ? '50%' : typeof params.y === 'number' ? `${params.y * 100}%` : '82%'
   const accent = typeof params.accent === 'string' ? params.accent : typeof params.highlight === 'string' ? params.highlight : '#ffd23f'
@@ -94,7 +98,7 @@ function TextLayer({clip, width, height, fps}: {clip: Clip; width: number; heigh
   const remaining = Math.round(clip.duration * fps) - frame
   const exiting = clip.props.animOut !== 'Nenhuma' && remaining < exitFrames ? Math.max(0, remaining / exitFrames) : 1
   const alpha = Math.min(1, entered, exiting) * clip.props.opacity / 100
-  const text = clip.text ?? clip.name
+  const text = resolveOverlayText(clip)
   const scale = clip.props.scale / 100 * (clip.props.animIn === 'Zoom' ? 0.6 + 0.4 * progress : 1)
   const y = height * (clip.props.y / 100)
   const x = width * (clip.props.x / 100)
@@ -103,20 +107,16 @@ function TextLayer({clip, width, height, fps}: {clip: Clip; width: number; heigh
   </AbsoluteFill>
 }
 
-function VisualClip({clip, asset, media, timelineClips, tracks, width, height, fps, staticAssets}: {clip: Clip; asset?: RenderMedia; media: RenderMedia[]; timelineClips: Clip[]; tracks: Track[]; width: number; height: number; fps: number; staticAssets: boolean}) {
+function VisualClip({clip, asset, hasSeparateAudio, audioMuted, width, height, fps, staticAssets}: {clip: Clip; asset?: RenderMedia; hasSeparateAudio: boolean; audioMuted: boolean; width: number; height: number; fps: number; staticAssets: boolean}) {
   const frame = useCurrentFrame()
   const transitionFrames = Math.max(1, Math.round(fps * 0.18))
   const enter = Math.min(1, frame / transitionFrames)
   const opacity = clip.transitionIn === 'dip' || clip.transitionIn === 'flash' ? enter : clip.props.opacity / 100
   const translate = clip.transitionIn === 'whip' ? (1 - enter) * width * 0.12 : 0
   const src = asset ? sourceFor(asset, staticAssets) : undefined
-  const hasSeparateAudio = !!clip.linkId && timelineClips.some(item => item.kind === 'audio' && item.linkId === clip.linkId)
-  const track = tracks.find(item => item.id === clip.trackId)
-  const soloAudio = tracks.some(item => item.solo && !item.hidden && !item.muted && item.kind === 'audio')
-  const audioTrackMuted = !!track?.muted || (soloAudio && track?.kind !== 'audio')
   return <AbsoluteFill style={{opacity, transform: `translateX(${translate}px)`, clipPath: `inset(${clip.props.cropT}% ${clip.props.cropR}% ${clip.props.cropB}% ${clip.props.cropL}%)`, filter: `brightness(${1 + clip.props.exposure / 100}) contrast(${1 + clip.props.contrast / 100}) saturate(${1 + clip.props.saturation / 100}) sepia(${Math.max(0, clip.props.temperature) / 200}) hue-rotate(${clip.props.tint * 0.5}deg)`}}>
     {src && asset?.kind === 'image' && <Img src={src} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${clip.props.x}%, ${clip.props.y}%) scale(${clip.props.scale / 100}) rotate(${clip.props.rotation}deg)`}} />}
-    {src && asset?.kind === 'video' && <Video src={src} startFrom={Math.max(0, Math.round(clip.offset * fps))} playbackRate={Math.max(0.1, clip.props.speed)} muted={audioTrackMuted || hasSeparateAudio} volume={linearVolume(clip.props.volume)} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${clip.props.x}%, ${clip.props.y}%) scale(${clip.props.scale / 100}) rotate(${clip.props.rotation}deg)`}} />}
+    {src && asset?.kind === 'video' && <Video src={src} startFrom={Math.max(0, Math.round(clip.offset * fps))} playbackRate={Math.max(0.1, clip.props.speed)} muted={audioMuted || hasSeparateAudio} volume={linearVolume(clip.props.volume)} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${clip.props.x}%, ${clip.props.y}%) scale(${clip.props.scale / 100}) rotate(${clip.props.rotation}deg)`}} />}
     {clip.code && <MotionLayer clip={clip} width={width} height={height} fps={fps} />}
     {!clip.code && ['subtitle', 'motion'].includes(clip.kind) && <TextLayer clip={clip} width={width} height={height} fps={fps} />}
   </AbsoluteFill>
@@ -134,16 +134,26 @@ function AudioClip({clip, asset, staticAssets, fps}: {clip: Clip; asset?: Render
 
 export function EditUpComposition({clips, tracks, media, width, height, staticAssets = false}: RemotionCompositionProps) {
   const {fps, durationInFrames} = useVideoConfig()
-  const trackOrder = new Map(tracks.map((track, index) => [track.id, index]))
-  const hidden = new Set(tracks.filter(track => track.hidden).map(track => track.id))
-  const visible = clips.filter(clip => !hidden.has(clip.trackId)).sort((a, b) => (trackOrder.get(a.trackId) ?? 0) - (trackOrder.get(b.trackId) ?? 0) || a.start - b.start)
-  const mediaById = new Map(media.map(asset => [asset.id, asset]))
-  const visual = visible.filter(clip => ['video', 'image', 'motion', 'subtitle', 'effect'].includes(clip.kind))
-  const soloAudio = tracks.some(track => track.solo && !track.hidden && !track.muted && track.kind === 'audio')
-  const audio = visible.filter(clip => clip.kind === 'audio' && !tracks.find(track => track.id === clip.trackId)?.muted && (!soloAudio || tracks.find(track => track.id === clip.trackId)?.solo))
+  const {visual, audio, mediaById} = useMemo<CompositionLayers>(() => {
+    const trackById = new Map(tracks.map(track => [track.id, track]))
+    const hidden = new Set(tracks.filter(track => track.hidden).map(track => track.id))
+    const visible = clips.filter(clip => !hidden.has(clip.trackId))
+    const mediaById = new Map(media.map(asset => [asset.id, asset]))
+    const soloAudio = tracks.some(track => track.solo && !track.hidden && !track.muted && track.kind === 'audio')
+    const audio = visible.filter(clip => clip.kind === 'audio' && !trackById.get(clip.trackId)?.muted && (!soloAudio || trackById.get(clip.trackId)?.solo))
+    const linkedAudio = new Set(clips.filter(clip => clip.kind === 'audio' && clip.linkId).map(clip => clip.linkId))
+    const visual = orderVisualClips(clips, tracks).map((clip: Clip): VisualEntry => ({
+      clip,
+      asset: clip.mediaId ? mediaById.get(clip.mediaId) : undefined,
+      hasSeparateAudio: !!clip.linkId && linkedAudio.has(clip.linkId),
+      audioMuted: !!trackById.get(clip.trackId)?.muted || (soloAudio && trackById.get(clip.trackId)?.kind !== 'audio'),
+    }))
+    return {visual, audio, mediaById}
+  }, [clips, tracks, media])
+
   return <AbsoluteFill style={{backgroundColor: '#000'}}>
-    {visual.map(clip => <Sequence key={clip.id} from={Math.max(0, Math.round(clip.start * fps))} durationInFrames={Math.max(1, Math.min(durationInFrames, Math.round(clip.duration * fps)))} layout="none">
-      <VisualClip clip={clip} asset={clip.mediaId ? mediaById.get(clip.mediaId) : undefined} media={media} timelineClips={clips} tracks={tracks} width={width} height={height} fps={fps} staticAssets={staticAssets} />
+    {visual.map(({clip, asset, hasSeparateAudio, audioMuted}) => <Sequence key={clip.id} from={Math.max(0, Math.round(clip.start * fps))} durationInFrames={Math.max(1, Math.min(durationInFrames, Math.round(clip.duration * fps)))} layout="none">
+      <VisualClip clip={clip} asset={asset} hasSeparateAudio={hasSeparateAudio} audioMuted={audioMuted} width={width} height={height} fps={fps} staticAssets={staticAssets} />
     </Sequence>)}
     {audio.map(clip => <Sequence key={clip.id} from={Math.max(0, Math.round(clip.start * fps))} durationInFrames={Math.max(1, Math.min(durationInFrames, Math.round(clip.duration * fps)))} layout="none">
       <AudioClip clip={clip} asset={clip.mediaId ? mediaById.get(clip.mediaId) : undefined} staticAssets={staticAssets} fps={fps} />

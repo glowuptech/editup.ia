@@ -256,29 +256,6 @@ function PlaybackProvider({ duration, children }: { duration: number; children: 
     setTState(c)
   }, [])
 
-  useEffect(() => {
-    if (!playing) return
-    let raf = 0
-    let last = performance.now()
-    const loop = (now: number) => {
-      const dt = (now - last) / 1000
-      last = now
-      let next = tRef.current + dt
-      if (next >= durRef.current) {
-        next = durRef.current
-        tRef.current = next
-        setTState(next)
-        setPlaying(false)
-        return
-      }
-      tRef.current = next
-      setTState(next)
-      raf = requestAnimationFrame(loop)
-    }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
-  }, [playing])
-
   const toggle = useCallback(() => {
     setPlaying((p) => {
       if (!p && tRef.current >= durRef.current - 0.05) {
