@@ -87,9 +87,14 @@ test('text effects use only selected registered templates and exact spoken phras
       {templateId: 'E007', clipId: 'clip-1', at: 1, duration: 2, params: {text: 'Hoje [inventamos]'}, reason: 'Texto não falado.'},
     ],
     captionStyle: 'clean-bar', emphasis: [], rationale: '',
-  }, transcript.map(word => word.w), {allowedTextEffectIds: ['E002', 'E003'], wordsByAsset: new Map([['asset-1', transcript]])})
+  }, transcript.map(word => word.w), {allowedTextEffectIds: ['E002', 'E003'], wordsByAsset: new Map([['asset-1', transcript]]), textEffectParams: {E002: {fontFamily: 'Montserrat', fontWeight: 500, textColor: '#112233', colorMode: 'solid', lineMode: 'manual', lineWidth: 70, maxLines: 2}}})
 
   assert.deepEqual(result.textEffects.map(effect => effect.templateId), ['E002', 'E003'])
+  assert.equal(result.textEffects[0].params.text, 'Hoje *vamos')
+  assert.equal(result.textEffects[0].params.fontFamily, 'Montserrat')
+  assert.equal(result.textEffects[0].params.textColor, '#112233')
+  assert.equal(result.textEffects[0].params.colorMode, 'solid')
+  assert.equal(result.textEffects[0].params.lineMode, 'manual')
   assert.equal(result.textEffects[0].at, 1)
   assert.equal(result.textEffects[1].at, 2)
   assert.match(result.summary, /2 efeito\(s\) de texto/)

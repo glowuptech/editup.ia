@@ -508,7 +508,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
           const kind = libraryKindToTrack(item)
           if (!kind) continue
           const textEffectParams = item.textEffectId
-            ? normalizeTextEffectParams(item.textEffectId, item.params ?? TEXT_EFFECT_BY_ID.get(item.textEffectId)?.defaultParams)
+            ? normalizeTextEffectParams(item.textEffectId as 'E002' | 'E003' | 'E007', item.params ?? TEXT_EFFECT_BY_ID.get(item.textEffectId as 'E002' | 'E003' | 'E007')?.defaultParams)
             : undefined
           if (item.textEffectId && !textEffectParams) continue
           const wanted = trackId && trackById.get(trackId)?.kind === kind ? trackId : undefined

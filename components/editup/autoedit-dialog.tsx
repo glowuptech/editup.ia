@@ -8,7 +8,9 @@ import { cn } from '@/lib/utils'
 import { Field, Modal, NativeSelect } from './ui-kit'
 import { runAutoEdit, AutoEditError } from '@/lib/autoedit/client.mjs'
 import { STYLE_LIST, FEATURES, defaultFeatures } from '@/lib/autoedit/styles.mjs'
-import {TEXT_EFFECTS, TEXT_EFFECT_IDS} from '@/lib/editup/text-effects.mjs'
+import {normalizeTextEffectParams, TEXT_EFFECTS, TEXT_EFFECT_IDS} from '@/lib/editup/text-effects.mjs'
+import {PropColor, PropSelect, PropSlider} from './inspector-controls'
+import {TextEffectPreview} from './text-effect-preview'
 import { useOpenAIStatus } from '@/lib/openai/use-openai-status'
 
 type StageState = 'pending' | 'running' | 'done' | 'error' | 'skipped'
@@ -53,6 +55,7 @@ export function AutoEditDialog() {
   const [features, setFeatures] = useState<Record<string, boolean>>(() => defaultFeatures())
   const [textEffectMode, setTextEffectMode] = useState<'automatic' | 'selected'>('automatic')
   const [selectedTextEffectIds, setSelectedTextEffectIds] = useState<string[]>(() => [...TEXT_EFFECT_IDS])
+  const [textEffectParams, setTextEffectParams] = useState<Record<string, Record<string, unknown>>>(() => Object.fromEntries(TEXT_EFFECTS.map(effect => [effect.id, normalizeTextEffectParams(effect.id, effect.defaultParams)!])))
   const [language, setLanguage] = useState('auto')
   const [replace, setReplace] = useState(true)
   const [stages, setStages] = useState<Record<string, { state: StageState; detail?: string }>>({})
@@ -92,6 +95,7 @@ export function AutoEditDialog() {
         features,
         textEffectMode,
         textEffectIds: textEffectMode === 'automatic' ? [...TEXT_EFFECT_IDS] : selectedTextEffectIds,
+        textEffectParams,
         language,
         replace,
         signal: abort.signal,
@@ -215,9 +219,8 @@ export function AutoEditDialog() {
                 </span>
                 <Switch checked={textEffectMode === 'automatic'} onCheckedChange={(checked) => setTextEffectMode(checked ? 'automatic' : 'selected')} aria-label="Escolha automática de templates pela IA" />
               </label>
-              {textEffectMode === 'selected' && (
-                <div className="flex flex-col gap-1.5">
-                  {TEXT_EFFECTS.map((effect: {id: string; name: string; description: string}) => {
+              <div className="flex flex-col gap-1.5">
+                {textEffectMode === 'selected' && TEXT_EFFECTS.map((effect: {id: string; name: string; description: string}) => {
                     const checked = selectedTextEffectIds.includes(effect.id)
                     return (
                       <label key={effect.id} className="flex items-center justify-between gap-3 rounded-md border border-border px-2.5 py-2 text-[12px]">
@@ -233,9 +236,38 @@ export function AutoEditDialog() {
                       </label>
                     )
                   })}
-                  {!selectedTextEffectIds.length && <p className="text-[11px] text-muted-foreground">Sem templates selecionados, a IA não adicionará efeitos de texto.</p>}
-                </div>
-              )}
+                {textEffectMode === 'selected' && !selectedTextEffectIds.length && <p className="text-[11px] text-muted-foreground">Sem templates selecionados, a IA não adicionará efeitos de texto.</p>}
+              </div>
+              <div className="flex flex-col gap-1.5 border-t border-border pt-2">
+                <span className="text-[11px] font-medium text-muted-foreground">Aparência e propriedades dos templates</span>
+                {TEXT_EFFECTS.map(effect => {
+                  const params = textEffectParams[effect.id]
+                  const updateParams = (patch: Record<string, unknown>) => setTextEffectParams(current => ({...current, [effect.id]: {...current[effect.id], ...patch}}))
+                  return <details key={effect.id} className="rounded-md border border-border px-2.5 py-2">
+                    <summary className="cursor-pointer text-[11px] font-medium">{effect.id} · {effect.name}</summary>
+                    <div className="mt-2 flex flex-col gap-2">
+                      <div className="aspect-video overflow-hidden rounded-md bg-black"><TextEffectPreview templateId={effect.id} params={params} /></div>
+                      <PropSelect label="Fonte" value={String(params.fontFamily)} onChange={fontFamily => updateParams({fontFamily})} options={['Geist', 'Geist Mono', 'Arial', 'Montserrat', 'Georgia', 'Impact', 'Arial Black']} />
+                      <PropSlider label="Tamanho" value={Number(params.fontScale)} min={effect.id === 'E003' ? 0.06 : 0.04} max={effect.id === 'E003' ? 0.2 : 0.18} step={0.001} onChange={fontScale => updateParams({fontScale})} />
+                      <PropSlider label="Peso" value={Number(params.fontWeight)} min={300} max={900} step={100} onChange={fontWeight => updateParams({fontWeight})} />
+                      <PropSelect label="Cor animada" value={String(params.colorMode)} onChange={colorMode => updateParams({colorMode})} options={[{value: 'gradient', label: 'Gradiente'}, {value: 'solid', label: 'Cor sólida'}]} />
+                      <PropColor label="Texto" value={String(params.textColor)} onChange={textColor => updateParams({textColor})} />
+                      <PropColor label="Destaque" value={String(params.highlightColor)} onChange={highlightColor => updateParams({highlightColor})} />
+                      <PropColor label="Gradiente A" value={String(params.gradientStart)} onChange={gradientStart => updateParams({gradientStart})} />
+                      <PropColor label="Gradiente B" value={String(params.gradientEnd)} onChange={gradientEnd => updateParams({gradientEnd})} />
+                      <PropColor label="Fundo" value={String(params.backgroundColor)} onChange={backgroundColor => updateParams({backgroundColor})} />
+                      <PropSlider label="Opacidade" value={Number(params.backgroundOpacity)} min={0} max={100} unit="%" onChange={backgroundOpacity => updateParams({backgroundOpacity})} />
+                      {(effect.id === 'E002' || effect.id === 'E007') && <>
+                        <PropSelect label="Quebra" value={String(params.lineMode)} onChange={lineMode => updateParams({lineMode})} options={[{value: 'auto', label: 'Automática'}, {value: 'manual', label: 'Manual'}]} />
+                        <PropSlider label="Largura" value={Number(params.lineWidth)} min={30} max={100} unit="%" onChange={lineWidth => updateParams({lineWidth})} />
+                        <PropSlider label="Máx. linhas" value={Number(params.maxLines)} min={1} max={8} onChange={maxLines => updateParams({maxLines})} />
+                      </>}
+                      {effect.id === 'E007' && <PropColor label="Cursor" value={String(params.cursorColor)} onChange={cursorColor => updateParams({cursorColor})} />}
+                      <p className="text-[10px] leading-relaxed text-muted-foreground">O Auto Edit conserva estas propriedades; a IA usa a fala para definir o texto e o posicionamento.</p>
+                    </div>
+                  </details>
+                })}
+              </div>
               <p className="text-[10px] leading-relaxed text-muted-foreground">A IA só pode usar palavras encontradas na transcrição e nunca executa código dos templates.</p>
             </fieldset>
 

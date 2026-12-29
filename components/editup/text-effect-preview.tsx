@@ -1,10 +1,11 @@
 'use client'
 
 import {Player} from '@remotion/player'
+import {cn} from '@/lib/utils'
 import {TextEffectComposition} from './text-effect-components'
 
 export function TextEffectPreview({templateId, params, className}: {templateId: string; params: Record<string, unknown>; className?: string}) {
-  return <div className={className} aria-hidden="true">
+  return <div className={cn('h-full w-full', className)} aria-hidden="true">
     <Player
       component={TextEffectComposition}
       inputProps={{templateId, params, durationInFrames: 96, previewScale: 2}}
