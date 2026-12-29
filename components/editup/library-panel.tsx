@@ -77,6 +77,7 @@ import { cn } from '@/lib/utils'
 import Dropbox from '../Dropbox'
 import { ContextMenu, IconButton, PanelHeader, Segmented, type MenuItem } from './ui-kit'
 import { Waveform } from './waveform'
+import {TextEffectPreview} from './text-effect-preview'
 
 const ICONS: Record<string, LucideIcon> = {
   PanelBottom, Type, Hash, Loader, Heart, Bell, BarChart3, MoveUpRight, Palette, ZoomIn, Droplets, Grip, Circle,
@@ -594,10 +595,14 @@ function PresetGrid({ items, query, view, variant }: { items: LibraryItem[]; que
                         {item.duration != null && <span className="absolute right-1 bottom-1 rounded bg-black/75 px-1 font-mono text-[10px] leading-4 text-white">{fmtDuration(item.duration)}</span>}
                       </div>
                     ) : variant === 'text' ? (
-                      <div className="flex aspect-video items-center justify-center overflow-hidden rounded-[5px] bg-raised-2 px-1 text-center">
-                        <span className={cn('line-clamp-2 text-[15px] leading-tight', item.name.includes('Citação') ? 'font-serif italic' : 'font-extrabold')} style={item.name.includes('destaque') ? { WebkitTextStroke: '1px var(--primary)', color: 'white' } : undefined}>
-                          {item.sample}
-                        </span>
+                      <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-[5px] bg-raised-2 px-1 text-center">
+                        {item.textEffectId ? (
+                          <TextEffectPreview templateId={item.textEffectId} params={item.params ?? {}} className="pointer-events-none absolute inset-0" />
+                        ) : (
+                          <span className={cn('line-clamp-2 text-[15px] leading-tight', item.name.includes('Citação') ? 'font-serif italic' : 'font-extrabold')} style={item.name.includes('destaque') ? { WebkitTextStroke: '1px var(--primary)', color: 'white' } : undefined}>
+                            {item.sample}
+                          </span>
+                        )}
                       </div>
                     ) : (
                       <div className="relative flex aspect-video flex-col items-center justify-center gap-1 overflow-hidden rounded-[5px] bg-raised-2">

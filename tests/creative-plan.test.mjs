@@ -67,3 +67,31 @@ test('invalid caption styles and emphasis not present in speech are rejected', (
   assert.equal(result.captions.style, 'clean-bar')
   assert.deepEqual(result.captions.emphasis, ['base'])
 })
+
+test('text effects use only selected registered templates and exact spoken phrases', () => {
+  const plan = {
+    clips: [{id: 'clip-1', assetId: 'asset-1', from: 0, to: 5}],
+    graphics: [], textEffects: [], summary: '1 trecho(s), 0 corte(s), 0 gráfico(s), 0 efeito(s) sonoro(s).',
+    captions: {enabled: true, style: 'clean-bar', emphasis: []}, notes: [],
+  }
+  const transcript = [
+    {w: 'Hoje', s: 1, e: 1.2}, {w: 'vamos', s: 1.25, e: 1.5},
+    {w: 'criar', s: 1.55, e: 1.8}, {w: 'bons', s: 2, e: 2.2},
+    {w: 'textos', s: 2.25, e: 2.6},
+  ]
+  const result = applyCreativeDecisions(plan, {
+    graphics: [],
+    textEffects: [
+      {templateId: 'E002', clipId: 'clip-1', at: 1, duration: 2, params: {text: 'Hoje *vamos'}, reason: 'Abertura curta.'},
+      {templateId: 'E003', clipId: 'clip-1', at: 2, duration: 2, params: {blocks: [{small: 'bons', large: 'textos'}]}, reason: 'Destacar o assunto.'},
+      {templateId: 'E007', clipId: 'clip-1', at: 1, duration: 2, params: {text: 'Hoje [inventamos]'}, reason: 'Texto não falado.'},
+    ],
+    captionStyle: 'clean-bar', emphasis: [], rationale: '',
+  }, transcript.map(word => word.w), {allowedTextEffectIds: ['E002', 'E003'], wordsByAsset: new Map([['asset-1', transcript]])})
+
+  assert.deepEqual(result.textEffects.map(effect => effect.templateId), ['E002', 'E003'])
+  assert.equal(result.textEffects[0].at, 1)
+  assert.equal(result.textEffects[1].at, 2)
+  assert.match(result.summary, /2 efeito\(s\) de texto/)
+  assert.match(result.notes.at(-1), /posicionou 2 template/)
+})

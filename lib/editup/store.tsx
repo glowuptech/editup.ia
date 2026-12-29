@@ -28,6 +28,7 @@ import {
 } from './mock-data'
 import { hasAudioTrack } from '../audio-track.mjs'
 import { applyOps } from '../engine/engine.mjs'
+import {isTextEffectId, normalizeTextEffectParams, TEXT_EFFECT_BY_ID} from './text-effects.mjs'
 import { saveStudio, loadStudio, listStudios, deleteStudio, type SavedStudio } from './persistence'
 
 export type InspectorTab = 'props' | 'code'
@@ -101,6 +102,7 @@ const INITIAL_UI: UIState = {
 }
 
 export function libraryKindToTrack(item: LibraryItem): TrackKind | null {
+  if (item.textEffectId) return isTextEffectId(item.textEffectId) ? 'motion' : null
   switch (item.kind) {
     case 'video':
     case 'image':
@@ -505,6 +507,10 @@ export function EditorProvider({ children }: { children: ReactNode }) {
           }
           const kind = libraryKindToTrack(item)
           if (!kind) continue
+          const textEffectParams = item.textEffectId
+            ? normalizeTextEffectParams(item.textEffectId, item.params ?? TEXT_EFFECT_BY_ID.get(item.textEffectId)?.defaultParams)
+            : undefined
+          if (item.textEffectId && !textEffectParams) continue
           const wanted = trackId && trackById.get(trackId)?.kind === kind ? trackId : undefined
           const track =
             (wanted && trackById.get(wanted)) ||
@@ -525,6 +531,8 @@ export function EditorProvider({ children }: { children: ReactNode }) {
             thumb: asset?.kind === 'image' ? asset.url : item.thumb,
             mediaId: asset?.id,
             text: item.sample && kind !== 'video' ? item.sample : undefined,
+            templateId: textEffectParams ? item.textEffectId : undefined,
+            params: textEffectParams ?? undefined,
             keyframes: [],
             props: makeProps(kind === 'subtitle' ? { fontSize: 54, fontWeight: 800, stroke: 3, y: 34 } : kind === 'effect' ? { intensity: 60 } : {}),
           }

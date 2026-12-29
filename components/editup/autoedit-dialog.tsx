@@ -8,17 +8,18 @@ import { cn } from '@/lib/utils'
 import { Field, Modal, NativeSelect } from './ui-kit'
 import { runAutoEdit, AutoEditError } from '@/lib/autoedit/client.mjs'
 import { STYLE_LIST, FEATURES, defaultFeatures } from '@/lib/autoedit/styles.mjs'
+import {TEXT_EFFECTS, TEXT_EFFECT_IDS} from '@/lib/editup/text-effects.mjs'
 import { useOpenAIStatus } from '@/lib/openai/use-openai-status'
 
 type StageState = 'pending' | 'running' | 'done' | 'error' | 'skipped'
 type Phase = 'config' | 'running' | 'done' | 'error'
 interface Issue { severity: 'error' | 'warning' | 'info'; code: string; message: string }
-interface Outcome { runId: string; summary: string; issues: Issue[]; fixed: string[]; duration: number }
+interface Outcome { runId: string; summary: string; issues: Issue[]; fixed: string[]; duration: number; notes: string[] }
 
 const STAGES = [
   { id: 'analise', label: 'Analisar mídia e silêncios' },
   { id: 'transcricao', label: 'Transcrever a fala com tempo por palavra' },
-  { id: 'planejamento', label: 'Planejar cortes, legendas e gráficos' },
+  { id: 'planejamento', label: 'Planejar cortes, legendas, gráficos e textos' },
   { id: 'montagem', label: 'Montar a sequência na timeline' },
   { id: 'motion', label: 'Aplicar legendas, motion graphics e sons' },
   { id: 'revisao', label: 'Revisar e corrigir a edição' },
@@ -50,6 +51,8 @@ export function AutoEditDialog() {
   const [phase, setPhase] = useState<Phase>('config')
   const [style, setStyle] = useState('dinamico')
   const [features, setFeatures] = useState<Record<string, boolean>>(() => defaultFeatures())
+  const [textEffectMode, setTextEffectMode] = useState<'automatic' | 'selected'>('automatic')
+  const [selectedTextEffectIds, setSelectedTextEffectIds] = useState<string[]>(() => [...TEXT_EFFECT_IDS])
   const [language, setLanguage] = useState('auto')
   const [replace, setReplace] = useState(true)
   const [stages, setStages] = useState<Record<string, { state: StageState; detail?: string }>>({})
@@ -87,6 +90,8 @@ export function AutoEditDialog() {
         ed,
         style,
         features,
+        textEffectMode,
+        textEffectIds: textEffectMode === 'automatic' ? [...TEXT_EFFECT_IDS] : selectedTextEffectIds,
         language,
         replace,
         signal: abort.signal,
@@ -98,6 +103,7 @@ export function AutoEditDialog() {
         issues: result.review.issues,
         fixed: result.review.fixed,
         duration: result.review.duration,
+        notes: result.plan.notes ?? [],
       })
       setPhase('done')
     } catch (e) {
@@ -200,6 +206,39 @@ export function AutoEditDialog() {
               </div>
             </fieldset>
 
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-[11px] font-medium text-muted-foreground">Templates de texto para a montagem</legend>
+              <label className="flex items-center justify-between gap-3 rounded-md border border-border bg-raised/40 px-2.5 py-2 text-[12px]">
+                <span>
+                  <span className="font-medium">Escolha automática pela IA</span>
+                  <span className="block text-[11px] text-muted-foreground">A IA escolhe se, onde e qual template aplicar entre os registrados.</span>
+                </span>
+                <Switch checked={textEffectMode === 'automatic'} onCheckedChange={(checked) => setTextEffectMode(checked ? 'automatic' : 'selected')} aria-label="Escolha automática de templates pela IA" />
+              </label>
+              {textEffectMode === 'selected' && (
+                <div className="flex flex-col gap-1.5">
+                  {TEXT_EFFECTS.map((effect: {id: string; name: string; description: string}) => {
+                    const checked = selectedTextEffectIds.includes(effect.id)
+                    return (
+                      <label key={effect.id} className="flex items-center justify-between gap-3 rounded-md border border-border px-2.5 py-2 text-[12px]">
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium"><span className="mr-1.5 font-mono text-primary">{effect.id}</span>{effect.name}</span>
+                          <span className="block text-[11px] leading-relaxed text-muted-foreground">{effect.description}</span>
+                        </span>
+                        <Switch
+                          checked={checked}
+                          onCheckedChange={(enabled) => setSelectedTextEffectIds((current) => enabled ? [...new Set([...current, effect.id])] : current.filter((id) => id !== effect.id))}
+                          aria-label={`Permitir ${effect.id} · ${effect.name}`}
+                        />
+                      </label>
+                    )
+                  })}
+                  {!selectedTextEffectIds.length && <p className="text-[11px] text-muted-foreground">Sem templates selecionados, a IA não adicionará efeitos de texto.</p>}
+                </div>
+              )}
+              <p className="text-[10px] leading-relaxed text-muted-foreground">A IA só pode usar palavras encontradas na transcrição e nunca executa código dos templates.</p>
+            </fieldset>
+
             <Field label="Idioma da fala">
               <NativeSelect value={language} onChange={setLanguage} options={LANGUAGES} label="Idioma da fala" />
             </Field>
@@ -288,6 +327,11 @@ export function AutoEditDialog() {
               </div>
             ) : (
               <p className="text-[12px] text-muted-foreground">A revisão não encontrou lacunas, dessincronia nem cortes no meio de palavras.</p>
+            )}
+            {outcome.notes.length > 0 && (
+              <ul className="flex flex-col gap-1 rounded-md border border-border bg-raised/40 p-2.5 text-[11px] leading-relaxed text-muted-foreground" aria-label="Notas da análise">
+                {outcome.notes.map((note, index) => <li key={`${index}-${note}`}>{note}</li>)}
+              </ul>
             )}
           </div>
         )}

@@ -5,6 +5,7 @@ import {
   type Track,
   makeProps,
 } from './types'
+import {TEXT_EFFECTS} from './text-effects.mjs'
 
 export const IMG = {
   studio: '/media/studio.png',
@@ -142,6 +143,16 @@ export const TEXT_ITEMS: LibraryItem[] = [
   { id: 't4', name: 'Assinatura', kind: 'text', duration: 5, sample: 'Marina Costa', meta: 'Lower third' },
   { id: 't5', name: 'Citação', kind: 'text', duration: 6, sample: '“Uma boa edição é invisível.”', meta: 'Serifada' },
   { id: 't6', name: 'Rótulo de produto', kind: 'text', duration: 4, sample: 'R$ 299', meta: 'Preço' },
+  ...TEXT_EFFECTS.map((effect) => ({
+    id: `text-${effect.id.toLowerCase()}`,
+    name: `${effect.id} · ${effect.name}`,
+    kind: 'text' as const,
+    duration: effect.duration,
+    sample: effect.previewText,
+    meta: 'Template Remotion seguro',
+    textEffectId: effect.id,
+    params: {...effect.defaultParams},
+  })),
 ]
 
 export const AUDIO_ITEMS: LibraryItem[] = [

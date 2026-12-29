@@ -140,6 +140,8 @@ export interface LibraryItem {
   aspect?: AspectId
   icon?: string
   sample?: string
+  textEffectId?: string
+  params?: Record<string, unknown>
 }
 
 export const LIBRARY_TABS = [
