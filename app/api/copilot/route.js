@@ -1,51 +1,33 @@
 import {z} from 'zod'
-import {openAIKey,OpenAIAccessError} from '../../../lib/openai-access.mjs'
-import {openAIFailure} from '../../../lib/openai-errors.mjs'
+import {badRequest} from '../../../lib/openai/errors.mjs'
+import {createResponse} from '../../../lib/openai/responses.mjs'
+import {json, openaiRoute} from '../../../lib/openai/route.mjs'
 import {actions} from '../../../lib/copilot.mjs'
 
-export const runtime='nodejs'
-const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
-const input=z.union([
-  z.object({prompt:z.string().trim().min(1).max(1200)}).strict(),
-  z.object({focus:z.array(z.string().max(200000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/)).min(1).max(3)}).strict()
-])
-const focusOutput=z.object({found:z.boolean(),x:z.number().min(0).max(1),y:z.number().min(0).max(1)}).strict()
-const output=z.object({action:z.enum(actions)}).strict()
+export const runtime = 'nodejs'
+export const maxDuration = 30
 
-export async function POST(request) {
-  try {
-    const apiKey=await openAIKey(request)
-    const parsed=input.safeParse(await request.json().catch(()=>null))
-    if (!parsed.success) return reply({error:'Informe um pedido entre 1 e 1.200 caracteres.'},400)
-    const images=parsed.data.focus
-    const actionSchema={type:'object',properties:{action:{type:'string',enum:actions}},required:['action'],additionalProperties:false}
-    const focusSchema={type:'object',properties:{found:{type:'boolean'},x:{type:'number'},y:{type:'number'}},
-      required:['found','x','y'],additionalProperties:false}
-    const response=await fetch('https://api.openai.com/v1/responses',{
-      method:'POST',signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
-      headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-      body:JSON.stringify({
-        model:process.env.EDITUP_OPENAI_MODEL || 'gpt-4.1-mini',
-        store:false,max_output_tokens:100,
-        instructions:images
-          ? 'Analise os quadros do mesmo clipe e encontre o foco visual principal estável, como o rosto da pessoa que fala, o produto demonstrado ou o elemento gráfico central. Ignore legendas, marcas e fundos quando forem secundários. Retorne found=false quando o foco for ambíguo ou mudar demais entre os quadros. Se houver foco, retorne o centro normalizado x,y entre 0 e 1, com origem no canto superior esquerdo.'
-          : 'Classifique o pedido de edição como uma única ação. vertical = 9:16, horizontal = 16:9, square = 1:1, split = dividir a seleção no cursor, remove = excluir a seleção da sequência, montage = iniciar análise da fala para cortar pausas, erros ou repetições, captions = gerar legendas a partir da fala. Use unsupported para pedidos ambíguos, múltiplos, condicionais, que mencionem outro alvo ou requeiram análise diferente das etapas de fala disponíveis. Enquadrar ou centralizar o foco ao mudar o formato faz parte da mesma ação de proporção.',
-        input:images ? [{role:'user',content:images.map(image_url=>({type:'input_image',image_url,detail:'low'}))}] : parsed.data.prompt,
-        text:{format:{type:'json_schema',name:images?'editup_focus':'editup_proposal',strict:true,
-          schema:images?focusSchema:actionSchema}}
-      })
-    })
-    if (!response.ok) {
-      const failure=await openAIFailure(response,'copilot')
-      return reply(failure.body,failure.status)
-    }
-    const result=await response.json()
-    const message=result.output?.find(item=>item.type==='message')
-    const text=message?.content?.find(part=>part.type==='output_text')?.text
-    if (result.status!=='completed' || !text) return reply({error:'O GPT não retornou uma proposta completa.'},502)
-    return reply((images?focusOutput:output).parse(JSON.parse(text)))
-  } catch(error) {
-    if (error instanceof OpenAIAccessError) return reply({error:error.message},error.status)
-    return reply({error:'Não foi possível obter uma proposta do GPT. Tente novamente.'},502)
-  }
-}
+const input = z.union([
+  z.object({prompt: z.string().trim().min(1).max(1200)}).strict(),
+  z.object({focus: z.array(z.string().max(200000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/)).min(1).max(3)}).strict(),
+])
+const focusOutput = z.object({found: z.boolean(), x: z.number().min(0).max(1), y: z.number().min(0).max(1)}).strict()
+const actionOutput = z.object({action: z.enum(actions)}).strict()
+const actionSchema = {type: 'object', properties: {action: {type: 'string', enum: actions}}, required: ['action'], additionalProperties: false}
+const focusSchema = {type: 'object', properties: {found: {type: 'boolean'}, x: {type: 'number'}, y: {type: 'number'}}, required: ['found', 'x', 'y'], additionalProperties: false}
+
+const CLASSIFY = 'Classifique o pedido de edição como uma única ação. vertical = 9:16, horizontal = 16:9, square = 1:1, split = dividir a seleção no cursor, remove = excluir a seleção da sequência, montage = iniciar análise da fala para cortar pausas, erros ou repetições, captions = gerar legendas a partir da fala. Use unsupported para pedidos ambíguos, múltiplos, condicionais, que mencionem outro alvo ou requeiram análise diferente das etapas de fala disponíveis. Enquadrar ou centralizar o foco ao mudar o formato faz parte da mesma ação de proporção.'
+const FOCUS = 'Analise os quadros do mesmo clipe e encontre o foco visual principal estável, como o rosto da pessoa que fala, o produto demonstrado ou o elemento gráfico central. Ignore legendas, marcas e fundos quando forem secundários. Retorne found=false quando o foco for ambíguo ou mudar demais entre os quadros. Se houver foco, retorne o centro normalizado x,y entre 0 e 1, com origem no canto superior esquerdo.'
+
+export const POST = openaiRoute({bucket: 'copilot', limit: 40}, async ({request, key, signal}) => {
+  const parsed = input.safeParse(await request.json().catch(() => null))
+  if (!parsed.success) throw badRequest('Informe um pedido entre 1 e 1.200 caracteres.')
+  const images = parsed.data.focus
+  const {value} = await createResponse({
+    key, signal, label: 'copilot', maxOutputTokens: 100, timeoutMs: 15000, retries: 1,
+    instructions: images ? FOCUS : CLASSIFY,
+    input: images ? [{role: 'user', content: images.map(image_url => ({type: 'input_image', image_url, detail: 'low'}))}] : parsed.data.prompt,
+    schema: images ? focusSchema : actionSchema, schemaName: images ? 'editup_focus' : 'editup_proposal',
+  })
+  return json((images ? focusOutput : actionOutput).parse(value))
+})

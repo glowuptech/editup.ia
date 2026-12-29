@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {
-  Activity, ArrowUpRight, Bell, Boxes, BrainCircuit, Check, ChevronDown, CircleAlert,
+  Activity, ArrowUpRight, Bell, Boxes, Check, ChevronDown, CircleAlert,
   Cloud, CreditCard, Database, KeyRound, LoaderCircle, LockKeyhole, Plug, RefreshCw, Settings, X
 } from 'lucide-react'
 import {cloudClient,cloudStore} from '../lib/cloud.mjs'
@@ -12,13 +12,11 @@ import SignIn from './SignIn'
 const services = {
   supabase:['Supabase','Autenticação, espaços e versões privadas',Database,'https://supabase.com/dashboard'],
   dropbox:['Dropbox','Pastas de mídia e importação',Boxes,'https://www.dropbox.com/developers/apps'],
-  blob:['Vercel Blob','Armazenamento privado de originais',Cloud,'https://vercel.com/dashboard/stores'],
-  openai:['OpenAI','Acesso aos modelos de IA',BrainCircuit,'https://platform.openai.com/api-keys']
+  blob:['Vercel Blob','Armazenamento privado de originais',Cloud,'https://vercel.com/dashboard/stores']
 }
 const fields={
   blob:[['token','Token de leitura e escrita']],
   dropbox:[['appKey','App key'],['appSecret','App secret']],
-  openai:[['key','Chave de API do projeto']],
   reports:[['project','ID do projeto OpenAI'],['key','Chave de administração da organização']]
 }
 const labels={ok:'Verificada',error:'Falha',pending:'Conectar',ready:'Configurada',connected:'Projeto conectado',missing:'Configurar',wait:'Verificando',locked:'Restrita'}
@@ -160,7 +158,7 @@ function Panel({client,user,openCloud,onWarning}) {
         await cloudStore(client,user.id).listSpaces()
         await client.from('editup_project_versions').select('id').eq('owner_id',user.id).limit(1).throwOnError()
         mark(id,'ok','Conta e tabelas de projetos acessíveis.')
-      } else if (id==='dropbox' || id==='openai') {
+      } else if (id==='dropbox') {
         const result=await browserIntegration('check',{provider:id})
         mark(id,'ok',result.message || 'Pasta acessível · '+result.root)
       } else {
@@ -185,7 +183,7 @@ function Panel({client,user,openCloud,onWarning}) {
 
   function status(id,config=info,personal=browserStatus) {
     if (id==='supabase') return client ? user?'ready':'connected' : 'missing'
-    if (id==='dropbox' || id==='openai') return personal?.[id]?'ready':'missing'
+    if (id==='dropbox') return personal?.[id]?'ready':'missing'
     if (!user || !config) return 'pending'
     if (!config.blobAllowed) return 'locked'
     return config.sources[id]==='missing'?'missing':'ready'
@@ -196,7 +194,7 @@ function Panel({client,user,openCloud,onWarning}) {
       const personal=await browserIntegration('status')
       setBrowserStatus(personal)
       const config=user ? await refreshSettings() : null
-      const services=['supabase','dropbox','blob','openai']
+      const services=['supabase','dropbox','blob']
       await Promise.all(services.filter(id=>status(id,config,personal)==='ready').map(id=>verify(id)))
     })
   }
@@ -228,8 +226,8 @@ function Panel({client,user,openCloud,onWarning}) {
       {billing ? <Billing {...{info,report,busy,update,budget,setBudget}}
         refresh={()=>run(async()=>{setReport(null);setReport((await api(client,'check','reports')).report)})}/> : <>
         <div className="settings-heading">
-          <div><strong>Integrações</strong><small>{user?user.email:'Cadastre OpenAI e Dropbox diretamente nesta tela.'}</small></div>
-          {user || browserStatus?.openai || browserStatus?.dropbox ? <button className="btn" onClick={verifyAll} disabled={busy}>
+          <div><strong>Integrações</strong><small>{user?user.email:'Cadastre o Dropbox diretamente nesta tela.'}</small></div>
+          {user || browserStatus?.dropbox ? <button className="btn" onClick={verifyAll} disabled={busy}>
             {busy?<LoaderCircle className="spinning" size={14}/>:<RefreshCw size={14}/>}Verificar todas</button> :
             <button className="btn" onClick={()=>setOpen('supabase')}>{client?'Entrar':'Configurar Supabase'}</button>}
         </div>
@@ -247,7 +245,7 @@ function Panel({client,user,openCloud,onWarning}) {
             </button>
             {expanded && <div className="integration-body">
               {check && <p className={'result '+state}>{check.message} <small>{check.time}</small></p>}
-              {id==='dropbox' || id==='openai' ? <BrowserCredentials id={id} status={browserStatus} busy={busy}
+              {id==='dropbox' ? <BrowserCredentials status={browserStatus} busy={busy}
                 verify={()=>run(()=>verify(id))} update={(action,fields)=>updateBrowser(id,action,fields)}/> :
                 id==='supabase' ? !client ? <p>Defina <code>NEXT_PUBLIC_SUPABASE_URL</code> e uma chave pública (<code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> ou <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>) nas variáveis do projeto e gere um novo deploy para ativar o login.</p> :
                 user ? <div className="settings-actions">

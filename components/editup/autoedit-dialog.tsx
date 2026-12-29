@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { Field, Modal, NativeSelect } from './ui-kit'
 import { runAutoEdit, AutoEditError } from '@/lib/autoedit/client.mjs'
 import { STYLE_LIST, FEATURES, defaultFeatures } from '@/lib/autoedit/styles.mjs'
+import { useOpenAIStatus } from '@/lib/openai/use-openai-status'
 
 type StageState = 'pending' | 'running' | 'done' | 'error' | 'skipped'
 type Phase = 'config' | 'running' | 'done' | 'error'
@@ -57,6 +58,18 @@ export function AutoEditDialog() {
   const controller = useRef<AbortController | null>(null)
   const hasTimeline = ed.clips.length > 0
   const selectedStyle = STYLE_LIST.find((s: { id: string }) => s.id === style)
+  const openai = useOpenAIStatus()
+  const openaiReady = openai.status?.ready === true
+  const needsReplaceConsent = hasTimeline && !replace
+  const blocker = !sources.length
+    ? 'Importe ao menos um vídeo ou áudio na biblioteca.'
+    : needsReplaceConsent
+      ? 'Ative "Substituir a timeline atual" para continuar.'
+      : openai.loading && !openai.status
+        ? 'Verificando a conexão com a OpenAI…'
+        : !openaiReady
+          ? openai.error ?? openai.status?.message ?? 'A conexão com a OpenAI não está disponível.'
+          : ''
 
   const close = useCallback(() => {
     controller.current?.abort()
@@ -94,6 +107,7 @@ export function AutoEditDialog() {
       }
       setError(e instanceof AutoEditError || e instanceof Error ? e.message : 'A edição automática falhou.')
       setPhase('error')
+      void openai.recheck()
     }
   }
 
@@ -120,7 +134,7 @@ export function AutoEditDialog() {
             <button type="button" onClick={close} className="h-8 rounded-md px-3 text-[12px] hover:bg-accent">Cancelar</button>
             <button
               type="button"
-              disabled={!sources.length || (hasTimeline && !replace)}
+              disabled={!!blocker}
               onClick={start}
               className="flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-semibold text-primary-foreground hover:bg-primary/85 disabled:opacity-45"
             >
@@ -198,6 +212,24 @@ export function AutoEditDialog() {
                 </span>
                 <Switch checked={replace} onCheckedChange={setReplace} aria-label="Substituir a timeline atual" />
               </label>
+            )}
+
+            {blocker ? (
+              <div role="status" className="flex items-start justify-between gap-3 rounded-md border border-amber-400/40 bg-amber-400/10 p-2.5 text-[12px]">
+                <span className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-400" aria-hidden />
+                  <span>{blocker}</span>
+                </span>
+                {sources.length > 0 && !needsReplaceConsent && !openai.loading && (
+                  <button type="button" onClick={() => void openai.recheck()} className="shrink-0 rounded border border-border px-2 py-1 text-[11px] hover:bg-accent">
+                    Verificar de novo
+                  </button>
+                )}
+              </div>
+            ) : (
+              <p role="status" className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                <Check className="size-3.5 text-primary" aria-hidden /> Conexão com a OpenAI confirmada ({openai.status?.model}).
+              </p>
             )}
 
             <p className="rounded-md border border-border bg-raised/40 p-2.5 text-[11px] leading-relaxed text-muted-foreground">

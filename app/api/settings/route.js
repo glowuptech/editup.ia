@@ -8,7 +8,7 @@ export const runtime='nodejs'
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}})
 const operation=z.discriminatedUnion('action',[
   z.object({action:z.literal('status')}).strict(),
-  z.object({action:z.literal('check'),provider:z.enum(['blob','openai','reports'])}).strict(),
+  z.object({action:z.literal('check'),provider:z.enum(['blob','reports'])}).strict(),
   z.object({action:z.literal('save'),provider:z.enum(providers),value:z.unknown()}).strict(),
   z.object({action:z.literal('reset'),provider:z.enum(providers)}).strict()
 ])
