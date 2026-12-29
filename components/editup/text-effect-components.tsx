@@ -2,7 +2,7 @@
 
 import {Fragment, type CSSProperties} from 'react'
 import {AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig} from 'remotion'
-import {normalizeTextEffectParams} from '@/lib/editup/text-effects.mjs'
+import {normalizeTextEffectParams} from '../../lib/editup/text-effects.mjs'
 
 const EASE = Easing.bezier(0.16, 1, 0.3, 1)
 const clamp = (value: number) => Math.max(0, Math.min(1, value))

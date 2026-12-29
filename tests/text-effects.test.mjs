@@ -49,6 +49,23 @@ test('parâmetros aceitam os marcadores próprios e limitam valores à faixa seg
   assert.equal(isTextEffectId('E009'), false)
 })
 
+test('estilo global é compartilhado e tamanho e peso permanecem ajustáveis por animação', () => {
+  const shared = {fontFamily: 'Montserrat', textColor: '#123ABC', highlightColor: '#ABCDEF', colorMode: 'solid', gradientStart: '#112233', gradientEnd: '#445566', backgroundColor: '#010203', backgroundOpacity: 24}
+  for (const [index, effect] of TEXT_EFFECTS.entries()) {
+    const perEffect = {...effect.defaultParams, fontScale: 0.07 + index * 0.01, fontWeight: 400 + index * 100, ...(effect.id === 'E007' ? {cursorColor: '#654321'} : {})}
+    const resolved = normalizeTextEffectParams(effect.id, {...perEffect, ...shared})
+    assert.equal(resolved.fontFamily, shared.fontFamily)
+    assert.equal(resolved.textColor, shared.textColor)
+    assert.equal(resolved.highlightColor, shared.highlightColor)
+    assert.equal(resolved.colorMode, shared.colorMode)
+    assert.equal(resolved.backgroundColor, shared.backgroundColor)
+    assert.equal(resolved.backgroundOpacity, shared.backgroundOpacity)
+    assert.equal(resolved.fontScale, perEffect.fontScale)
+    assert.equal(resolved.fontWeight, perEffect.fontWeight)
+    if (effect.id === 'E007') assert.equal(resolved.cursorColor, perEffect.cursorColor)
+  }
+})
+
 test('frase transcrita é validada e a ocorrência mais próxima do tempo é escolhida', () => {
   assert.deepEqual(findTextEffectPhrase('Hoje vamos criar', words, 8.1), {start: 8, end: 8.9})
   assert.equal(findTextEffectPhrase('Hoje inventamos textos', words, 1), null)

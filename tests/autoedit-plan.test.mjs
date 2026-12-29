@@ -94,6 +94,27 @@ test('applyPlan monta a timeline, legendas, gráficos e sons em um único run', 
   for (let i = 1; i < video.length; i++) assert.ok(Math.abs(video[i].start - (video[i - 1].start + video[i - 1].duration)) < 0.01, 'sem lacunas entre os cortes')
 })
 
+test('efeitos de texto do plano são materializados como clipes Remotion na timeline', async () => {
+  const {list, byId} = await templates()
+  const project = {...emptyProject(), media: [{id: media.id, name: media.name, kind: 'video', duration: media.duration, hasAudio: true}]}
+  const ed = editor(project)
+  const plan = buildPlan({assets: [asset], style: 'profissional', templates: list, sounds: []})
+  const source = plan.clips.find(clip => words.filter(word => word.s >= clip.from && word.e <= clip.to).length >= 2)
+  assert.ok(source, 'fixture precisa de um trecho com fala')
+  const phrase = words.filter(word => word.s >= source.from && word.e <= source.to).slice(0, 3)
+  const at = phrase[0].s
+  plan.textEffects = [{
+    id: 'te1', clipId: source.id, templateId: 'E002', assetId: source.assetId,
+    at, duration: Math.min(1.2, source.to - at),
+    params: {text: `${phrase[0].w} *${phrase[1].w}`},
+  }]
+
+  const result = applyPlan({plan, ed, runId: 'run_text_effect', words: new Map([[asset.id, words]]), templates: byId})
+  assert.equal(result.ok, true, result.error)
+  assert.equal(result.textEffects, 1)
+  assert.ok(ed.getProject().clips.some(clip => clip.kind === 'motion' && clip.templateId === 'E002'))
+})
+
 test('plano sem transcrição ainda corta silêncios e avisa o que não foi aplicado', () => {
   const plan = buildPlan({assets: [{...asset, words: []}], style: 'profissional'})
   assert.ok(plan.clips.length >= 1)
