@@ -1,12 +1,15 @@
 'use client'
 
+import {useEffect, useState} from 'react'
 import { AlignCenter, AlignLeft, AlignRight, Code2, Film, MousePointerClick, Music, Shapes, SlidersHorizontal, Trash2, Type, Wand2 } from 'lucide-react'
 import { useEditor, usePlayback } from '@/lib/editup/store'
 import { type Clip, type ClipProps, fmtTime } from '@/lib/editup/types'
+import {isTextEffectId, normalizeTextEffectParams} from '@/lib/editup/text-effects.mjs'
 import { cn } from '@/lib/utils'
 import { PanelHeader, Segmented, inputClass, NativeSelect, Field, IconButton } from './ui-kit'
 import { CodeView } from './code-view'
 import { EasingCurve, PropColor, PropRow, PropSelect, PropSlider, PropSwitch, Section } from './inspector-controls'
+import {TextEffectPreview} from './text-effect-preview'
 
 const ANIMS = ['Nenhuma', 'Fade', 'Zoom', 'Subir', 'Deslizar da esquerda', 'Digitar']
 const EASINGS = [
@@ -95,6 +98,7 @@ function ClipProps({ clips }: { clips: Clip[] }) {
   const kind = first.kind
   const Icon = KIND_ICON[kind]
   const visual = kind === 'video' || kind === 'motion' || kind === 'subtitle'
+  const textEffect = !multi && isTextEffectId(first.templateId)
 
   const kf = (prop: keyof ClipProps) => {
     if (multi) return undefined
@@ -136,13 +140,15 @@ function ClipProps({ clips }: { clips: Clip[] }) {
         <IconButton icon={Trash2} label="Excluir clipe" onClick={ed.deleteSelected} />
       </div>
 
-      {(kind === 'subtitle' || kind === 'motion') && !multi && (
+      {textEffect && <TextEffectProperties clip={first} />}
+
+      {(kind === 'subtitle' || kind === 'motion') && !multi && !textEffect && (
         <Section title="Texto">
           <textarea aria-label="Texto do clipe" rows={3} value={first.text ?? ''} onChange={(e) => ed.updateClips([first.id], { text: e.target.value }, `text:${first.id}`)} className={cn(inputClass, 'h-auto resize-none py-1.5 leading-snug select-text')} />
         </Section>
       )}
 
-      {(kind === 'subtitle' || kind === 'motion') && (
+      {(kind === 'subtitle' || kind === 'motion') && !textEffect && (
         <Section title="Tipografia">
           <PropSelect label="Fonte" value={p.fontFamily} onChange={(v) => set({ fontFamily: v })} options={FONTS} />
           {slider('Tamanho', 'fontSize', 12, 220, { unit: 'px' })}
@@ -253,6 +259,55 @@ function ClipProps({ clips }: { clips: Clip[] }) {
       )}
     </div>
   )
+}
+
+function TextEffectProperties({clip}: {clip: Clip}) {
+  const ed = useEditor()
+  const templateId = clip.templateId!
+  const params = normalizeTextEffectParams(templateId, clip.params ?? {}) as Record<string, any>
+  const [textDraft, setTextDraft] = useState(typeof params?.text === 'string' ? params.text : '')
+  useEffect(() => setTextDraft(typeof params?.text === 'string' ? params.text : ''), [clip.id, templateId, params?.text])
+  if (!params) return null
+  const update = (patch: Record<string, unknown>) => {
+    const next = normalizeTextEffectParams(templateId, {...params, ...patch})
+    if (next) ed.updateClips([clip.id], {params: next})
+  }
+  const textEffect = templateId === 'E002' || templateId === 'E007'
+  const colors = [
+    {key: 'textColor', label: 'Texto'},
+    {key: 'highlightColor', label: 'Destaque'},
+    {key: 'backgroundColor', label: 'Fundo'},
+    {key: 'gradientStart', label: 'Gradiente · início'},
+    {key: 'gradientEnd', label: 'Gradiente · fim'},
+    ...(templateId === 'E007' ? [{key: 'cursorColor', label: 'Cursor'}] : []),
+  ]
+  return <>
+    <Section title="Texto do efeito">
+      {textEffect ? <textarea aria-label="Texto do template" rows={4} value={textDraft} onChange={event => {setTextDraft(event.target.value); update({text: event.target.value})}} onBlur={() => {if (!normalizeTextEffectParams(templateId, {...params, text: textDraft})) setTextDraft(params.text)}} className={cn(inputClass, 'h-auto resize-y py-1.5 leading-relaxed select-text')} /> : (params.blocks as {small: string; large: string; white: boolean}[]).map((block, index) => <fieldset key={index} className="flex flex-col gap-1.5 rounded-md border border-border p-2">
+        <legend className="px-1 text-[10px] text-muted-foreground">Bloco {index + 1}</legend>
+        <input aria-label={`Linha de contexto do bloco ${index + 1}`} value={block.small} onChange={event => update({blocks: params.blocks.map((item: {small: string; large: string; white: boolean}, i: number) => i === index ? {...item, small: event.target.value} : item)})} className={cn(inputClass, 'h-7')} />
+        <input aria-label={`Texto principal do bloco ${index + 1}`} value={block.large} onChange={event => update({blocks: params.blocks.map((item: {small: string; large: string; white: boolean}, i: number) => i === index ? {...item, large: event.target.value} : item)})} className={cn(inputClass, 'h-7 font-semibold')} />
+        <PropSwitch label="Usar cor sólida no destaque" checked={block.white} onChange={checked => update({blocks: params.blocks.map((item: {small: string; large: string; white: boolean}, i: number) => i === index ? {...item, white: checked} : item)})} />
+        {params.blocks.length > 1 && <button type="button" onClick={() => update({blocks: params.blocks.filter((_: unknown, i: number) => i !== index)})} className="self-start text-[10px] text-destructive">Remover bloco</button>}
+      </fieldset>)}
+      {!textEffect && params.blocks.length < 6 && <button type="button" onClick={() => update({blocks: [...params.blocks, {small: 'Nova ideia', large: 'Em destaque', white: false}]})} className="self-start rounded border border-border px-2 py-1 text-[10px] hover:bg-accent">Adicionar bloco</button>}
+    </Section>
+    <Section title="Aparência do template">
+      <div className="aspect-video overflow-hidden rounded-md border border-border bg-black"><TextEffectPreview templateId={templateId} params={params} /></div>
+      <PropSelect label="Família" value={params.fontFamily} onChange={fontFamily => update({fontFamily})} options={['Geist', 'Geist Mono', 'Arial', 'Montserrat', 'Georgia', 'Impact', 'Arial Black']} />
+      <PropSlider label="Tamanho" value={params.fontScale} min={templateId === 'E003' ? 0.06 : 0.04} max={templateId === 'E003' ? 0.2 : 0.18} step={0.001} onChange={fontScale => update({fontScale})} />
+      <PropSlider label="Espessura" value={params.fontWeight} min={300} max={900} step={100} onChange={fontWeight => update({fontWeight})} />
+      {textEffect && <>
+        <PropSelect label="Quebra" value={params.lineMode} onChange={lineMode => update({lineMode})} options={[{value: 'auto', label: 'Automática'}, {value: 'manual', label: 'Manual'}]} />
+        <PropSlider label="Largura" value={params.lineWidth} min={30} max={100} unit="%" onChange={lineWidth => update({lineWidth})} />
+        <PropSlider label="Máx. linhas" value={params.maxLines} min={1} max={8} onChange={maxLines => update({maxLines})} />
+        <p className="text-[10px] leading-relaxed text-muted-foreground">No modo manual, use quebras de linha no texto acima para definir a divisão.</p>
+      </>}
+      <PropSelect label="Destaque" value={params.colorMode} onChange={colorMode => update({colorMode})} options={[{value: 'gradient', label: 'Gradiente'}, {value: 'solid', label: 'Cor sólida'}]} />
+      <PropSlider label="Fundo" value={params.backgroundOpacity} min={0} max={100} unit="%" onChange={backgroundOpacity => update({backgroundOpacity})} />
+      {colors.map(color => <PropColor key={color.key} label={color.label} value={params[color.key]} onChange={value => update({[color.key]: value})} />)}
+    </Section>
+  </>
 }
 
 const DEFAULTS: Partial<ClipProps> = {

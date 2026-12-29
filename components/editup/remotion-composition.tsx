@@ -6,6 +6,8 @@ import type {Clip, Track} from '../../lib/editup/types'
 import {drawComposition} from '../../lib/composition/browser.mjs'
 import {linearVolume} from '../../lib/editup/media-audio.mjs'
 import {orderVisualClips, resolveOverlayText} from '../../lib/editup/render-model.mjs'
+import {isTextEffectId} from '../../lib/editup/text-effects.mjs'
+import {TextEffectComposition} from './text-effect-components'
 
 export type RenderMedia = {id: string; kind: 'video' | 'audio' | 'image'; src: string; hasAudio?: boolean}
 export type RemotionCompositionProps = {
@@ -118,7 +120,8 @@ function VisualClip({clip, asset, hasSeparateAudio, audioMuted, width, height, f
     {src && asset?.kind === 'image' && <Img src={src} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${clip.props.x}%, ${clip.props.y}%) scale(${clip.props.scale / 100}) rotate(${clip.props.rotation}deg)`}} />}
     {src && asset?.kind === 'video' && <Video src={src} startFrom={Math.max(0, Math.round(clip.offset * fps))} playbackRate={Math.max(0.1, clip.props.speed)} muted={audioMuted || hasSeparateAudio} volume={linearVolume(clip.props.volume)} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${clip.props.x}%, ${clip.props.y}%) scale(${clip.props.scale / 100}) rotate(${clip.props.rotation}deg)`}} />}
     {clip.code && <MotionLayer clip={clip} width={width} height={height} fps={fps} />}
-    {!clip.code && ['subtitle', 'motion'].includes(clip.kind) && <TextLayer clip={clip} width={width} height={height} fps={fps} />}
+    {!clip.code && isTextEffectId(clip.templateId) && <TextEffectComposition templateId={clip.templateId!} params={clip.params ?? {}} durationInFrames={Math.max(1, Math.round(clip.duration * fps))} />}
+    {!clip.code && !isTextEffectId(clip.templateId) && ['subtitle', 'motion'].includes(clip.kind) && <TextLayer clip={clip} width={width} height={height} fps={fps} />}
   </AbsoluteFill>
 }
 
