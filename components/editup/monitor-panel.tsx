@@ -140,15 +140,21 @@ export function MonitorPanel() {
   const [loop, setLoop] = useState(false)
   const frame = useFrame(pb.t)
   const playerMedia = useMemo(() => ed.media.map(asset => ({id: asset.id, kind: asset.kind, src: asset.url, hasAudio: asset.hasAudio})), [ed.media])
+  const playerInputProps = useMemo(() => ({clips: ed.clips, tracks: ed.tracks, media: playerMedia, width: ed.dims.w, height: ed.dims.h}), [ed.clips, ed.tracks, playerMedia, ed.dims.w, ed.dims.h])
 
   useEffect(() => {
     const player = playerRef.current
     if (!player) return
     if (pb.playing && !player.isPlaying()) player.play()
     if (!pb.playing && player.isPlaying()) player.pause()
+  }, [pb.playing])
+
+  useEffect(() => {
+    const player = playerRef.current
+    if (!player || pb.playing) return
     const target = Math.max(0, Math.min(Math.round(pb.t * ed.fps), Math.ceil(ed.duration * ed.fps) - 1))
     if (player.getCurrentFrame() !== target) player.seekTo(target)
-  }, [pb.playing, pb.t, ed.duration, ed.fps, ed.clips, ed.tracks, playerMedia, muted])
+  }, [pb.playing, pb.t, ed.duration, ed.fps])
 
   useEffect(() => {
     const player = playerRef.current
@@ -160,10 +166,14 @@ export function MonitorPanel() {
   useEffect(() => {
     const player = playerRef.current
     if (!player) return
-    const onFrame = ({detail}: {detail: {frame: number}}) => pb.setT(detail.frame / ed.fps)
+    const uiFrameStep = Math.max(1, Math.round(ed.fps / 12))
+    const lastFrame = Math.ceil(ed.duration * ed.fps) - 1
+    const onFrame = ({detail}: {detail: {frame: number}}) => {
+      if (detail.frame % uiFrameStep === 0 || detail.frame >= lastFrame) pb.setT(detail.frame / ed.fps)
+    }
     const onEnded = () => {
       if (loop) { pb.setT(0); pb.setPlaying(true); playerRef.current?.play() }
-      else pb.setPlaying(false)
+      else { pb.setT(player.getCurrentFrame() / ed.fps); pb.setPlaying(false) }
     }
     player.addEventListener('frameupdate', onFrame)
     player.addEventListener('ended', onEnded)
@@ -171,7 +181,7 @@ export function MonitorPanel() {
       player.removeEventListener('frameupdate', onFrame)
       player.removeEventListener('ended', onEnded)
     }
-  }, [ed.fps, loop, pb.setT, pb.setPlaying])
+  }, [ed.duration, ed.fps, loop, pb.setT, pb.setPlaying])
 
   const pad = 20
   const aw = Math.max(0, size.w - pad * 2)
@@ -317,7 +327,7 @@ export function MonitorPanel() {
               <Player
                 ref={playerRef}
                 component={EditUpComposition}
-                inputProps={{clips: ed.clips, tracks: ed.tracks, media: playerMedia, width: ed.dims.w, height: ed.dims.h}}
+                inputProps={playerInputProps}
                 durationInFrames={Math.max(1, Math.ceil(ed.duration * ed.fps))}
                 compositionWidth={ed.dims.w}
                 compositionHeight={ed.dims.h}

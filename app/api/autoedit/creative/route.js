@@ -14,14 +14,22 @@ const inputSchema = z.object({
     name: z.string().max(200),
     words: z.array(z.object({w: z.string().min(1).max(100), s: z.number().finite().nonnegative(), e: z.number().finite().positive()})).max(6000),
   })).min(1).max(20),
+  visuals: z.array(z.object({
+    clipId: z.string().min(1).max(80),
+    assetId: z.string().min(1).max(80),
+    at: z.number().finite().nonnegative(),
+    image: z.string().max(90_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/),
+  }).strict()).max(20).default([]),
   plan: z.object({
     captions: z.object({enabled: z.boolean(), style: z.enum(CAPTION_STYLES), emphasis: z.array(z.string()).max(100)}),
     graphics: z.array(z.object({id: z.string().min(1).max(80), template: z.string().max(80), assetId: z.string().max(80), at: z.number().finite().nonnegative(), duration: z.number().finite().positive(), trigger: z.string().max(300), reason: z.string().max(300)})).max(60),
+    clips: z.array(z.object({id: z.string().min(1).max(80), assetId: z.string().min(1).max(80), from: z.number().finite().nonnegative(), to: z.number().finite().positive(), role: z.enum(['hook', 'body', 'cta', 'broll']).optional()}).strict()).min(1).max(600),
   }),
 }).strict()
 
 const outputSchema = z.object({
   graphics: z.array(z.object({id: z.string().max(80), use: z.boolean(), reason: z.string().max(220)})).max(60),
+  visualDecisions: z.array(z.object({clipId: z.string().max(80), useZoom: z.boolean(), reason: z.string().max(220)})).max(20),
   captionStyle: z.enum(CAPTION_STYLES),
   emphasis: z.array(z.string().max(100)).max(30),
   rationale: z.string().max(240),
@@ -32,24 +40,42 @@ export async function POST(request) {
   if (blocked) return blocked
   try {
     const length = Number(request.headers.get('content-length') || 0)
-    if (length > 256_000) return json({error: 'O contexto de edição ultrapassa o limite permitido.'}, 413)
+    if (length > 4_000_000) return json({error: 'O contexto visual ultrapassa o limite permitido.'}, 413)
     const raw = await request.json()
     const input = inputSchema.parse(raw)
     const words = input.assets.flatMap(asset => asset.words.map(word => ({...word, asset: asset.name})))
     if (words.length > 12_000) return json({error: 'A transcrição ultrapassa o limite do planejamento criativo.'}, 413)
     const transcript = input.assets.map(asset => `${asset.name}\n${asset.words.map(word => `[${word.s.toFixed(2)}–${word.e.toFixed(2)}] ${word.w}`).join(' ')}`).join('\n\n')
+    const frameCandidates = input.visuals.filter(sample => input.plan.clips.some(clip => clip.id === sample.clipId && clip.assetId === sample.assetId))
+    const clipById = new Map(input.plan.clips.map(clip => [clip.id, clip]))
+    const content = [{type: 'text', text: JSON.stringify({
+      style: input.style,
+      features: input.features,
+      transcript,
+      clips: input.plan.clips,
+      candidates: input.plan.graphics,
+      frames: frameCandidates.map(sample => ({clipId: sample.clipId, asset: input.assets.find(asset => asset.id === sample.assetId)?.name, at: sample.at, segment: clipById.get(sample.clipId)})),
+      captionStyleOptions: CAPTION_STYLES,
+      currentCaptionStyle: input.plan.captions.style,
+    })}]
+    for (const sample of frameCandidates) {
+      const encoded = sample.image.slice('data:image/jpeg;base64,'.length)
+      content.push({type: 'file', data: Buffer.from(encoded, 'base64'), mediaType: 'image/jpeg'})
+    }
     const {output} = await generateText({
       model: 'openai/gpt-6.3-astra',
       output: Output.object({name: 'EditUpCreativeDirection', schema: outputSchema}),
-      system: 'Você é um editor profissional de vídeos curtos. Decida com parcimônia, usando somente fatos e frases realmente presentes na transcrição. Escolha motion graphics apenas quando ajudarem a explicar ou enfatizar a fala; não invente dados, nomes, ofertas nem contexto visual ausente. Não force animação em todos os trechos. Para cada gráfico, mantenha apenas IDs fornecidos e explique brevemente a intenção. Selecione palavras de destaque que apareçam literalmente na transcrição. A legenda deve conter somente palavras faladas, sem prefixos, rótulos ou instruções. Use português brasileiro.',
-      prompt: JSON.stringify({style: input.style, features: input.features, transcript, candidates: input.plan.graphics, captionStyleOptions: CAPTION_STYLES, currentCaptionStyle: input.plan.captions.style}),
-      maxOutputTokens: 1600,
+      system: 'Você é um editor profissional de vídeo. Use a transcrição e os quadros reais anexados, associados aos IDs e tempos descritos no contexto. Não suponha que um quadro represente trechos não amostrados. Escolha reenquadramento somente para clipes cujo conteúdo visual realmente se beneficie de um punch-in; preserve planos abertos, movimento amplo e enquadramentos já equilibrados. Retorne uma decisão para cada clipId amostrado, sem criar IDs. Escolha motion graphics apenas quando ajudarem a explicar ou enfatizar a fala; não invente fatos nem contexto visual ausente. Use somente IDs de candidatos e explique brevemente cada decisão. Selecione destaques literalmente presentes na fala. A legenda contém somente palavras faladas. Use português brasileiro.',
+      messages: [{role: 'user', content}],
+      maxOutputTokens: 3200,
       abortSignal: request.signal,
     })
     const candidateIds = new Set(input.plan.graphics.map(graphic => graphic.id))
+    const candidateClipIds = new Set(frameCandidates.map(sample => sample.clipId))
     const spokenWords = new Set(words.map(word => word.w.normalize('NFC').toLocaleLowerCase('pt-BR')))
     return json({
       graphics: output.graphics.filter(item => candidateIds.has(item.id)).slice(0, 60),
+      visualDecisions: output.visualDecisions.filter(item => candidateClipIds.has(item.clipId)).slice(0, 20),
       captionStyle: output.captionStyle,
       emphasis: [...new Set(output.emphasis.filter(word => spokenWords.has(word.normalize('NFC').toLocaleLowerCase('pt-BR'))))].slice(0, 30),
       rationale: output.rationale.trim().slice(0, 240),

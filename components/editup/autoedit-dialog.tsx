@@ -233,7 +233,7 @@ export function AutoEditDialog() {
             )}
 
             <p className="rounded-md border border-border bg-raised/40 p-2.5 text-[11px] leading-relaxed text-muted-foreground">
-              O áudio das mídias é enviado à OpenAI para transcrição com tempo por palavra. Os cortes, legendas e gráficos são montados no seu navegador pelo motor do editor
+              O áudio é enviado à OpenAI para transcrição e quadros representativos dos vídeos para orientar a direção visual. Os cortes, legendas e gráficos são montados no seu navegador pelo motor do editor
               {selectedStyle ? ` no estilo ${selectedStyle.label}.` : '.'}
             </p>
           </>
