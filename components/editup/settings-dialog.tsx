@@ -17,7 +17,17 @@ export function SettingsDialog() {
   const [busy,setBusy]=useState<Provider|null>(null)
   const [message,setMessage]=useState('')
   const [error,setError]=useState('')
-  useEffect(()=>{ browserIntegration('status').then(setStatus).catch(()=>setError('Não foi possível consultar as integrações.')) },[])
+  const [statusError,setStatusError]=useState(false)
+  const [statusAttempt,setStatusAttempt]=useState(0)
+  useEffect(()=>{
+    let active=true
+    browserIntegration('status').then(data=>{
+      if(active){setStatus(data);setStatusError(false);setError('')}
+    }).catch(()=>{
+      if(active){setStatusError(true);setError('Não foi possível consultar as integrações deste Preview.')}
+    })
+    return ()=>{active=false}
+  },[statusAttempt])
   async function submit(event:React.FormEvent<HTMLFormElement>,id:Provider){
     event.preventDefault()
     const form=event.currentTarget
@@ -49,11 +59,11 @@ export function SettingsDialog() {
         <button onClick={()=>setSection('usage')} aria-current={section==='usage'} className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs ${section==='usage'?'bg-primary/15 text-primary':'hover:bg-accent'}`}><CreditCard className="size-4"/> Uso e cobrança</button>
       </nav>
       <div className="min-w-0 flex-1 space-y-3 overflow-auto p-4">
-        {error&&<p role="alert" className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">{error}</p>}
+        {error&&<div role="alert" className="flex items-center justify-between gap-3 rounded-md bg-destructive/10 p-2 text-xs text-destructive"><span>{error}</span>{statusError&&<button type="button" onClick={()=>{setError('');setStatusError(false);setStatus(null);setStatusAttempt(attempt=>attempt+1)}} className="shrink-0 rounded border border-destructive/30 px-2 py-1">Tentar novamente</button>}</div>}
         {message&&<p role="status" className="rounded-md bg-ai/10 p-2 text-xs text-ai">{message}</p>}
         {section==='connections'?<>
           <p className="text-xs text-muted-foreground">Cadastre suas próprias chaves neste navegador. A conexão não exige login no Supabase.</p>
-          {!status?.ready&&<p className="rounded-md border border-warn/40 p-2 text-xs text-warn">Configure EDITUP_BROWSER_INTEGRATIONS_KEY na Vercel para habilitar o cadastro seguro.</p>}
+          {status&&!status.ready&&<p className="rounded-md border border-warn/40 p-2 text-xs text-warn">Configure EDITUP_BROWSER_INTEGRATIONS_KEY na Vercel para habilitar o cadastro seguro.</p>}
           {(['openai','dropbox'] as const).map(id=><div key={id} className="rounded-lg border border-border bg-raised/60">
             <button type="button" onClick={()=>setOpen(open===id?null:id)} aria-expanded={open===id} className="flex w-full items-center gap-3 px-3 py-3 text-left">
               {id==='openai'?<BrainCircuit className="size-4 text-primary"/>:<Cloud className="size-4 text-primary"/>}
