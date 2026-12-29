@@ -1,0 +1,152 @@
+'use client'
+
+import {useLayoutEffect, useRef} from 'react'
+import {AbsoluteFill, Audio, Img, Sequence, Video, staticFile, useCurrentFrame, useVideoConfig} from 'remotion'
+import type {Clip, Track} from '../../lib/editup/types'
+import {drawComposition} from '../../lib/composition/browser.mjs'
+import {linearVolume} from '../../lib/editup/media-audio.mjs'
+
+export type RenderMedia = {id: string; kind: 'video' | 'audio' | 'image'; src: string; hasAudio?: boolean}
+export type RemotionCompositionProps = {
+  clips: Clip[]
+  tracks: Track[]
+  media: RenderMedia[]
+  width: number
+  height: number
+  staticAssets?: boolean
+}
+
+function sourceFor(media: RenderMedia, staticAssets: boolean) {
+  return staticAssets ? staticFile(media.src) : media.src
+}
+
+function MotionCanvas({clip, width, height, fps}: {clip: Clip; width: number; height: number; fps: number}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const frame = useCurrentFrame()
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current
+    const context = canvas?.getContext('2d')
+    if (!canvas || !context || !clip.code) return
+    context.clearRect(0, 0, width, height)
+    drawComposition(context, {code: clip.code, params: clip.params ?? {}, t: frame / fps, duration: clip.duration, width, height, fps})
+  }, [clip.code, clip.duration, clip.params, fps, frame, height, width])
+  return <canvas ref={canvasRef} width={width} height={height} aria-hidden="true" style={{position: 'absolute', inset: 0, zIndex: 2, width: '100%', height: '100%', pointerEvents: 'none'}} />
+}
+
+function CaptionMotion({clip, width, height, fps}: {clip: Clip; width: number; height: number; fps: number}) {
+  const frame = useCurrentFrame()
+  const params = clip.params ?? {}
+  const time = frame / fps
+  const timedWords = Array.isArray(params.words) ? params.words as {w: string; s: number; e: number}[] : []
+  const plainWords = String(params.text ?? clip.name).split(/\\s+/).filter(Boolean)
+  const words = timedWords.length ? timedWords.map(item => ({text: item.w, start: item.s, end: item.e})) : plainWords.map((text, index) => ({text, start: index / plainWords.length * Math.max(0.1, clip.duration - 0.3), end: clip.duration}))
+  const position = params.position === 'upper' ? '18%' : params.position === 'center' ? '50%' : typeof params.y === 'number' ? `${params.y * 100}%` : '82%'
+  const accent = typeof params.accent === 'string' ? params.accent : typeof params.highlight === 'string' ? params.highlight : '#ffd23f'
+  const emphasis = Array.isArray(params.emphasis) ? params.emphasis.map(String) : []
+  const style = typeof params.style === 'string' ? params.style : ''
+  const fontSize = Math.max(18, typeof params.size === 'number' ? height * params.size : width * 0.045)
+  return <AbsoluteFill style={{pointerEvents: 'none', alignItems: 'center', justifyContent: 'center'}}>
+    <div style={{position: 'absolute', left: '50%', top: position, transform: 'translate(-50%, -50%)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${fontSize * 0.22}px`, maxWidth: '90%', padding: style === 'clean-bar' ? '0.18em 0.38em' : 0, borderRadius: 8, backgroundColor: style === 'clean-bar' ? 'rgba(0,0,0,0.74)' : 'transparent', color: typeof params.color === 'string' ? params.color : '#ffffff', fontFamily: 'Geist, sans-serif', fontSize, fontWeight: 800, lineHeight: 1.15, textAlign: 'center', textShadow: '0 2px 12px rgba(0,0,0,0.75)'}}>
+      {words.map((word, index) => {
+        const visible = time >= word.start
+        const active = visible && time <= word.end
+        const highlighted = active || emphasis.some(item => item.toLocaleLowerCase('pt-BR') === word.text.toLocaleLowerCase('pt-BR'))
+        const age = Math.min(1, Math.max(0, (time - word.start) / 0.24))
+        return <span key={`${word.text}-${index}`} style={{opacity: visible ? 1 : 0, color: highlighted ? accent : undefined, transform: active ? `scale(${1.12 - 0.12 * age})` : 'scale(1)', display: 'inline-block'}}>{word.text}</span>
+      })}
+    </div>
+  </AbsoluteFill>
+}
+
+function GraphicMotion({clip, width, height, fps}: {clip: Clip; width: number; height: number; fps: number}) {
+  const frame = useCurrentFrame()
+  const params = clip.params ?? {}
+  const progress = Math.min(1, frame / Math.max(1, fps * 0.32))
+  const opacity = Math.min(1, progress * 1.5)
+  const common = {position: 'absolute' as const, left: '50%', top: '50%', transform: `translate(-50%, -50%) scale(${0.92 + progress * 0.08})`, opacity, color: '#ffffff', fontFamily: 'Geist, sans-serif', textAlign: 'center' as const, pointerEvents: 'none' as const}
+  if (clip.templateId === 'stat-counter') {
+    const value = typeof params.value === 'number' ? params.value : 0
+    const decimals = typeof params.decimals === 'number' ? params.decimals : 0
+    const shown = (value * progress).toFixed(decimals)
+    const label = typeof params.label === 'string' ? params.label : ''
+    const prefix = typeof params.prefix === 'string' ? params.prefix : ''
+    const suffix = typeof params.suffix === 'string' ? params.suffix : ''
+    return <AbsoluteFill style={{pointerEvents: 'none'}}><div style={{...common, minWidth: '36%', padding: '0.28em 0.5em', borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.78)', fontSize: Math.max(28, width * 0.1), fontWeight: 900, lineHeight: 1.1}}>{prefix}{shown}{suffix}<div style={{marginTop: 8, fontSize: Math.max(14, width * 0.026), fontWeight: 600}}>{label}</div></div></AbsoluteFill>
+  }
+  const main = typeof params.text === 'string' ? params.text : typeof params.name === 'string' ? params.name : clip.name
+  const secondary = typeof params.role === 'string' ? params.role : typeof params.subtitle === 'string' ? params.subtitle : ''
+  const accent = typeof params.accent === 'string' ? params.accent : '#ffd23f'
+  const lower = ['lower-third', 'cta-banner'].includes(clip.templateId ?? '')
+  return <AbsoluteFill style={{pointerEvents: 'none'}}><div style={{...common, top: lower ? '78%' : '50%', maxWidth: '88%', padding: '0.22em 0.42em', borderRadius: 12, borderBottom: `4px solid ${accent}`, backgroundColor: lower ? 'rgba(0,0,0,0.78)' : 'rgba(0,0,0,0.64)', fontSize: Math.max(22, width * 0.075), fontWeight: 850, lineHeight: 1.15}}>{main}{secondary && <div style={{marginTop: 6, fontSize: Math.max(14, width * 0.028), fontWeight: 500}}>{secondary}</div>}</div></AbsoluteFill>
+}
+
+function MotionLayer({clip, width, height, fps}: {clip: Clip; width: number; height: number; fps: number}) {
+  if (['caption', 'kinetic-caption'].includes(clip.templateId ?? '')) return <CaptionMotion clip={clip} width={width} height={height} fps={fps} />
+  if (['stat-counter', 'lower-third', 'cta-banner', 'title-card'].includes(clip.templateId ?? '')) return <GraphicMotion clip={clip} width={width} height={height} fps={fps} />
+  return <MotionCanvas clip={clip} width={width} height={height} fps={fps} />
+}
+
+function TextLayer({clip, width, height, fps}: {clip: Clip; width: number; height: number; fps: number}) {
+  const frame = useCurrentFrame()
+  const progress = Math.min(1, Math.max(0, frame / Math.max(1, clip.props.animDuration * fps)))
+  const entered = clip.props.animIn === 'Fade' || clip.props.animIn === 'Zoom' || clip.props.animIn === 'Digitar' ? progress : 1
+  const exitFrames = Math.max(1, clip.props.animDuration * fps)
+  const remaining = Math.round(clip.duration * fps) - frame
+  const exiting = clip.props.animOut !== 'Nenhuma' && remaining < exitFrames ? Math.max(0, remaining / exitFrames) : 1
+  const alpha = Math.min(1, entered, exiting) * clip.props.opacity / 100
+  const text = clip.text ?? clip.name
+  const scale = clip.props.scale / 100 * (clip.props.animIn === 'Zoom' ? 0.6 + 0.4 * progress : 1)
+  const y = height * (clip.props.y / 100)
+  const x = width * (clip.props.x / 100)
+  return <AbsoluteFill style={{alignItems: clip.props.align === 'left' ? 'flex-start' : clip.props.align === 'right' ? 'flex-end' : 'center', justifyContent: 'center', pointerEvents: 'none'}}>
+    <div style={{position: 'absolute', left: `calc(50% + ${x}px)`, top: `calc(50% + ${y}px)`, transform: `translate(-50%, -50%) scale(${scale}) rotate(${clip.props.rotation}deg)`, opacity: alpha, maxWidth: '88%', color: clip.color ?? clip.props.color, fontFamily: clip.props.fontFamily, fontSize: clip.props.fontSize * width / 1920, fontWeight: clip.props.fontWeight, lineHeight: 1.15, textAlign: clip.props.align, whiteSpace: 'pre-wrap', WebkitTextStroke: `${clip.props.stroke * width / 1920}px #000`, textShadow: '0 2px 14px #0009'}}>{text}</div>
+  </AbsoluteFill>
+}
+
+function VisualClip({clip, asset, media, timelineClips, tracks, width, height, fps, staticAssets}: {clip: Clip; asset?: RenderMedia; media: RenderMedia[]; timelineClips: Clip[]; tracks: Track[]; width: number; height: number; fps: number; staticAssets: boolean}) {
+  const frame = useCurrentFrame()
+  const transitionFrames = Math.max(1, Math.round(fps * 0.18))
+  const enter = Math.min(1, frame / transitionFrames)
+  const opacity = clip.transitionIn === 'dip' || clip.transitionIn === 'flash' ? enter : clip.props.opacity / 100
+  const translate = clip.transitionIn === 'whip' ? (1 - enter) * width * 0.12 : 0
+  const src = asset ? sourceFor(asset, staticAssets) : undefined
+  const hasSeparateAudio = !!clip.linkId && timelineClips.some(item => item.kind === 'audio' && item.linkId === clip.linkId)
+  const track = tracks.find(item => item.id === clip.trackId)
+  const soloAudio = tracks.some(item => item.solo && !item.hidden && !item.muted && item.kind === 'audio')
+  const audioTrackMuted = !!track?.muted || (soloAudio && track?.kind !== 'audio')
+  return <AbsoluteFill style={{opacity, transform: `translateX(${translate}px)`, clipPath: `inset(${clip.props.cropT}% ${clip.props.cropR}% ${clip.props.cropB}% ${clip.props.cropL}%)`, filter: `brightness(${1 + clip.props.exposure / 100}) contrast(${1 + clip.props.contrast / 100}) saturate(${1 + clip.props.saturation / 100}) sepia(${Math.max(0, clip.props.temperature) / 200}) hue-rotate(${clip.props.tint * 0.5}deg)`}}>
+    {src && asset?.kind === 'image' && <Img src={src} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${clip.props.x}%, ${clip.props.y}%) scale(${clip.props.scale / 100}) rotate(${clip.props.rotation}deg)`}} />}
+    {src && asset?.kind === 'video' && <Video src={src} startFrom={Math.max(0, Math.round(clip.offset * fps))} playbackRate={Math.max(0.1, clip.props.speed)} muted={audioTrackMuted || hasSeparateAudio} volume={linearVolume(clip.props.volume)} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${clip.props.x}%, ${clip.props.y}%) scale(${clip.props.scale / 100}) rotate(${clip.props.rotation}deg)`}} />}
+    {clip.code && <MotionLayer clip={clip} width={width} height={height} fps={fps} />}
+    {!clip.code && ['subtitle', 'motion'].includes(clip.kind) && <TextLayer clip={clip} width={width} height={height} fps={fps} />}
+  </AbsoluteFill>
+}
+
+function AudioClip({clip, asset, staticAssets, fps}: {clip: Clip; asset?: RenderMedia; staticAssets: boolean; fps: number}) {
+  if (!asset) return null
+  const frame = useCurrentFrame()
+  const fadeIn = clip.props.fadeIn > 0 ? Math.min(1, frame / Math.max(1, clip.props.fadeIn * fps)) : 1
+  const remaining = Math.round(clip.duration * fps) - frame
+  const fadeOut = clip.props.fadeOut > 0 ? Math.min(1, remaining / Math.max(1, clip.props.fadeOut * fps)) : 1
+  const volume = linearVolume(clip.props.volume) * Math.min(fadeIn, fadeOut)
+  return <Audio src={sourceFor(asset, staticAssets)} startFrom={Math.max(0, Math.round(clip.offset * fps))} playbackRate={Math.max(0.1, clip.props.speed)} volume={volume} />
+}
+
+export function EditUpComposition({clips, tracks, media, width, height, staticAssets = false}: RemotionCompositionProps) {
+  const {fps, durationInFrames} = useVideoConfig()
+  const trackOrder = new Map(tracks.map((track, index) => [track.id, index]))
+  const hidden = new Set(tracks.filter(track => track.hidden).map(track => track.id))
+  const visible = clips.filter(clip => !hidden.has(clip.trackId)).sort((a, b) => (trackOrder.get(a.trackId) ?? 0) - (trackOrder.get(b.trackId) ?? 0) || a.start - b.start)
+  const mediaById = new Map(media.map(asset => [asset.id, asset]))
+  const visual = visible.filter(clip => ['video', 'image', 'motion', 'subtitle', 'effect'].includes(clip.kind))
+  const soloAudio = tracks.some(track => track.solo && !track.hidden && !track.muted && track.kind === 'audio')
+  const audio = visible.filter(clip => clip.kind === 'audio' && !tracks.find(track => track.id === clip.trackId)?.muted && (!soloAudio || tracks.find(track => track.id === clip.trackId)?.solo))
+  return <AbsoluteFill style={{backgroundColor: '#000'}}>
+    {visual.map(clip => <Sequence key={clip.id} from={Math.max(0, Math.round(clip.start * fps))} durationInFrames={Math.max(1, Math.min(durationInFrames, Math.round(clip.duration * fps)))} layout="none">
+      <VisualClip clip={clip} asset={clip.mediaId ? mediaById.get(clip.mediaId) : undefined} media={media} timelineClips={clips} tracks={tracks} width={width} height={height} fps={fps} staticAssets={staticAssets} />
+    </Sequence>)}
+    {audio.map(clip => <Sequence key={clip.id} from={Math.max(0, Math.round(clip.start * fps))} durationInFrames={Math.max(1, Math.min(durationInFrames, Math.round(clip.duration * fps)))} layout="none">
+      <AudioClip clip={clip} asset={clip.mediaId ? mediaById.get(clip.mediaId) : undefined} staticAssets={staticAssets} fps={fps} />
+    </Sequence>)}
+  </AbsoluteFill>
+}

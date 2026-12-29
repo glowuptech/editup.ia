@@ -49,7 +49,9 @@ test('buildPlan remove silêncios e retake, mantém trechos sem cortar palavras'
   assert.ok(plan.clips.length >= 2, 'deve gerar ao menos dois trechos')
   assert.ok(plan.removed.some(r => r.reason === 'silêncio'))
   for (const clip of plan.clips) {
-    assert.ok(clip.to - clip.from >= 0.28)
+    assert.equal(Math.round(clip.from * 30), clip.from * 30, 'início deve cair em um frame inteiro')
+    assert.equal(Math.round(clip.to * 30), clip.to * 30, 'fim deve cair em um frame inteiro')
+    assert.ok(clip.to - clip.from >= 0.26)
     const cut = words.find(w => clip.from > w.s + 0.02 && clip.from < w.e - 0.02) ?? words.find(w => clip.to > w.s + 0.02 && clip.to < w.e - 0.02)
     assert.equal(cut, undefined, 'não pode cortar no meio de uma palavra')
   }

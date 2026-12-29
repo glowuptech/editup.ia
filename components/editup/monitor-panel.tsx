@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Player, type PlayerRef } from '@remotion/player'
+import { EditUpComposition } from './remotion-composition'
 import {
   ChevronLeft,
   ChevronRight,
@@ -21,6 +23,7 @@ import {
 import { useEditor, usePlayback, type PreviewQuality } from '@/lib/editup/store'
 import { ASPECTS, type Clip, type Keyframe, fmtTime } from '@/lib/editup/types'
 import { linearVolume, videoOutputMuted } from '@/lib/editup/media-audio.mjs'
+import { drawComposition } from '@/lib/composition/browser.mjs'
 import { cn } from '@/lib/utils'
 import { Dropdown, IconButton, MenuList, useElementSize, inputClass } from './ui-kit'
 
@@ -132,9 +135,43 @@ export function MonitorPanel() {
   const pb = usePlayback()
   const [vpRef, size] = useElementSize<HTMLDivElement>()
   const rootRef = useRef<HTMLDivElement>(null)
+  const playerRef = useRef<PlayerRef>(null)
   const [muted, setMuted] = useState(false)
   const [loop, setLoop] = useState(false)
   const frame = useFrame(pb.t)
+  const playerMedia = useMemo(() => ed.media.map(asset => ({id: asset.id, kind: asset.kind, src: asset.url, hasAudio: asset.hasAudio})), [ed.media])
+
+  useEffect(() => {
+    const player = playerRef.current
+    if (!player) return
+    if (pb.playing && !player.isPlaying()) player.play()
+    if (!pb.playing && player.isPlaying()) player.pause()
+    const target = Math.max(0, Math.min(Math.round(pb.t * ed.fps), Math.ceil(ed.duration * ed.fps) - 1))
+    if (player.getCurrentFrame() !== target) player.seekTo(target)
+  }, [pb.playing, pb.t, ed.duration, ed.fps, ed.clips, ed.tracks, playerMedia, muted])
+
+  useEffect(() => {
+    const player = playerRef.current
+    if (!player) return
+    if (muted) player.mute()
+    else player.unmute()
+  }, [muted])
+
+  useEffect(() => {
+    const player = playerRef.current
+    if (!player) return
+    const onFrame = ({detail}: {detail: {frame: number}}) => pb.setT(detail.frame / ed.fps)
+    const onEnded = () => {
+      if (loop) { pb.setT(0); pb.setPlaying(true); playerRef.current?.play() }
+      else pb.setPlaying(false)
+    }
+    player.addEventListener('frameupdate', onFrame)
+    player.addEventListener('ended', onEnded)
+    return () => {
+      player.removeEventListener('frameupdate', onFrame)
+      player.removeEventListener('ended', onEnded)
+    }
+  }, [ed.fps, loop, pb.setT, pb.setPlaying])
 
   const pad = 20
   const aw = Math.max(0, size.w - pad * 2)
@@ -277,41 +314,20 @@ export function MonitorPanel() {
               className="relative shrink-0 overflow-hidden bg-black shadow-2xl shadow-black/70 ring-1 ring-white/10 transition-[width,height] duration-300"
               style={{ width: fw, height: fh, filter: ed.previewQuality === 'Rascunho' ? 'blur(0.4px)' : undefined }}
             >
-              <div className="absolute inset-0" style={{ filter: fx.filter || undefined, transform: `scale(${fx.zoom})` }}>
-                {frame.videos.map((c) => {
-                  const a = animState(c, pb.t)
-                  const p = c.props
-                  const sc = valueAt(c, 'scale', p.scale, pb.t) / 100
-                  const x = valueAt(c, 'x', p.x, pb.t)
-                  const y = valueAt(c, 'y', p.y, pb.t)
-                  const rot = valueAt(c, 'rotation', p.rotation, pb.t)
-                  let op = valueAt(c, 'opacity', p.opacity, pb.t) / 100
-                  return (
-                    <div
-                      key={c.id}
-                      className="absolute inset-0"
-                      style={{
-                        opacity: op * a.op,
-                        transform: `translate(${x + a.dx}%, ${y + a.dy}%) scale(${sc * a.sc}) rotate(${rot}deg)`,
-                        clipPath: `inset(${p.cropT}% ${p.cropR}% ${p.cropB}% ${p.cropL}%)`,
-                        filter: `brightness(${1 + p.exposure / 100}) contrast(${1 + p.contrast / 100}) saturate(${1 + p.saturation / 100}) sepia(${Math.max(0, p.temperature) / 200}) hue-rotate(${p.tint * 0.5}deg)`,
-                      }}
-                    >
-                      {c.mediaId ? <SyncedMedia clip={c} t={pb.t} playing={pb.playing} muted={videoOutputMuted(c, ed.clips, muted)} /> : c.thumb ? <img src={c.thumb} alt="" draggable={false} className="size-full object-cover" /> : null}
-                    </div>
-                  )
-                })}
-                {fx.vignette > 0 && <div className="absolute inset-0" style={{ background: `radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,${0.55 * fx.vignette}))` }} />}
-              </div>
-
-              {ed.clips.filter(c => c.kind === 'audio' && pb.t >= c.start && pb.t < c.start + c.duration && !ed.tracks.find(tr => tr.id === c.trackId)?.muted).map(c => <SyncedMedia key={c.id} clip={c} t={pb.t} playing={pb.playing} muted={muted} />)}
-              {frame.motions.map((c) => (
-                <TextOverlay key={c.id} clip={c} t={pb.t} k={k} />
-              ))}
-              {frame.subtitles.map((c) => (
-                <TextOverlay key={c.id} clip={c} t={pb.t} k={k} />
-              ))}
-
+              <Player
+                ref={playerRef}
+                component={EditUpComposition}
+                inputProps={{clips: ed.clips, tracks: ed.tracks, media: playerMedia, width: ed.dims.w, height: ed.dims.h}}
+                durationInFrames={Math.max(1, Math.ceil(ed.duration * ed.fps))}
+                compositionWidth={ed.dims.w}
+                compositionHeight={ed.dims.h}
+                fps={ed.fps}
+                initialFrame={Math.max(0, Math.min(Math.round(pb.t * ed.fps), Math.ceil(ed.duration * ed.fps) - 1))}
+                controls={false}
+                loop={false}
+                initiallyMuted={muted}
+                style={{width: '100%', height: '100%'}}
+              />
               {ed.safeGuides && (
                 <div className="pointer-events-none absolute inset-0">
                   <div className="absolute inset-[5%] border border-dashed border-warn/70" />
@@ -394,6 +410,28 @@ export function MonitorPanel() {
       </footer>
     </section>
   )
+}
+
+function CompositionOverlay({ clip, t, width, height, fps }: { clip: Clip; t: number; width: number; height: number; fps: number }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx || !clip.code) return
+    ctx.clearRect(0, 0, width, height)
+    drawComposition(ctx, {
+      code: clip.code,
+      params: clip.params ?? {},
+      t: Math.max(0, t - clip.start),
+      duration: clip.duration,
+      width,
+      height,
+      fps,
+    })
+  }, [clip.code, clip.duration, clip.params, clip.start, fps, height, t, width])
+
+  return <canvas ref={canvasRef} width={width} height={height} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />
 }
 
 function TextOverlay({ clip, t, k }: { clip: Clip; t: number; k: number }) {

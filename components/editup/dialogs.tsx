@@ -68,7 +68,7 @@ export function ExportDialog() {
     setExportError(''); setPhase('rendering')
     try {
       if (format !== 'mp4-h264' || scale !== '100' || fps !== '30' || range !== 'all') throw Error('O render atual exporta o projeto inteiro em MP4 H.264, resolução original e 30 fps.')
-      await exportStudio({ aspect: ed.aspect, fps: ed.fps, clips: ed.clips, tracks: ed.tracks, media: ed.media, name: ed.projectName })
+      await exportStudio({ aspect: ed.aspect, fps: ed.fps, width: ed.dims.w, height: ed.dims.h, clips: ed.clips, tracks: ed.tracks, media: ed.media, name: ed.projectName })
       setPhase('done')
     } catch (error) {
       setExportError(error instanceof Error ? error.message : 'Falha na exportação.')
