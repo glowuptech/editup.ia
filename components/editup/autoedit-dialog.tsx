@@ -67,15 +67,18 @@ export function AutoEditDialog() {
   const openai = useOpenAIStatus()
   const openaiReady = openai.status?.ready === true
   const needsReplaceConsent = hasTimeline && !replace
+  const missingTextEffectSelection = textEffectMode === 'selected' && selectedTextEffectIds.length === 0
   const blocker = !sources.length
     ? 'Importe ao menos um vídeo ou áudio na biblioteca.'
     : needsReplaceConsent
       ? 'Ative "Substituir a timeline atual" para continuar.'
-      : openai.loading && !openai.status
-        ? 'Verificando a conexão com a OpenAI…'
-        : !openaiReady
-          ? openai.error ?? openai.status?.message ?? 'A conexão com a OpenAI não está disponível.'
-          : ''
+      : missingTextEffectSelection
+        ? 'Selecione ao menos uma animação de texto ou ative a escolha automática.'
+        : openai.loading && !openai.status
+          ? 'Verificando a conexão com a OpenAI…'
+          : !openaiReady
+            ? openai.error ?? openai.status?.message ?? 'A conexão com a OpenAI não está disponível.'
+            : ''
 
   const close = useCallback(() => {
     controller.current?.abort()
@@ -211,42 +214,53 @@ export function AutoEditDialog() {
             </fieldset>
 
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1 text-[11px] font-medium text-muted-foreground">Templates de texto para a montagem</legend>
+              <legend className="mb-1 text-[11px] font-medium text-muted-foreground">Animações de texto</legend>
               <label className="flex items-center justify-between gap-3 rounded-md border border-border bg-raised/40 px-2.5 py-2 text-[12px]">
                 <span>
                   <span className="font-medium">Escolha automática pela IA</span>
-                  <span className="block text-[11px] text-muted-foreground">A IA escolhe se, onde e qual template aplicar entre os registrados.</span>
+                  <span className="block text-[11px] leading-relaxed text-muted-foreground">A IA escolhe entre as animações disponíveis.</span>
                 </span>
-                <Switch checked={textEffectMode === 'automatic'} onCheckedChange={(checked) => setTextEffectMode(checked ? 'automatic' : 'selected')} aria-label="Escolha automática de templates pela IA" />
+                <Switch checked={textEffectMode === 'automatic'} onCheckedChange={(checked) => setTextEffectMode(checked ? 'automatic' : 'selected')} aria-label="Escolha automática de animações pela IA" />
               </label>
-              <div className="flex flex-col gap-1.5">
-                {textEffectMode === 'selected' && TEXT_EFFECTS.map((effect: {id: string; name: string; description: string}) => {
-                    const checked = selectedTextEffectIds.includes(effect.id)
-                    return (
-                      <label key={effect.id} className="flex items-center justify-between gap-3 rounded-md border border-border px-2.5 py-2 text-[12px]">
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium"><span className="mr-1.5 font-mono text-primary">{effect.id}</span>{effect.name}</span>
-                          <span className="block text-[11px] leading-relaxed text-muted-foreground">{effect.description}</span>
-                        </span>
-                        <Switch
+              <p className="text-[11px] text-muted-foreground">Selecione uma ou mais animações para limitar as opções da IA.</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {TEXT_EFFECTS.map((effect: {id: string; name: string; description: string; previewText: string}) => {
+                  const checked = selectedTextEffectIds.includes(effect.id)
+                  const params = textEffectParams[effect.id]
+                  return (
+                    <label key={effect.id} className={cn('min-w-0 cursor-pointer overflow-hidden rounded-md border transition-colors', checked ? 'border-primary/70 bg-primary/5' : 'border-border hover:border-border-strong')}>
+                      <span className="block aspect-video overflow-hidden bg-black"><TextEffectPreview templateId={effect.id} params={params} /></span>
+                      <span className="flex items-start gap-2.5 p-2.5">
+                        <input
+                          type="checkbox"
                           checked={checked}
-                          onCheckedChange={(enabled) => setSelectedTextEffectIds((current) => enabled ? [...new Set([...current, effect.id])] : current.filter((id) => id !== effect.id))}
-                          aria-label={`Permitir ${effect.id} · ${effect.name}`}
+                          onChange={(event) => {
+                            const enabled = event.currentTarget.checked
+                            setSelectedTextEffectIds((current) => enabled ? [...new Set([...current, effect.id])] : current.filter((id) => id !== effect.id))
+                            if (enabled) setTextEffectMode('selected')
+                          }}
+                          aria-label={`Selecionar animação ${effect.id} · ${effect.name}`}
+                          className="mt-0.5 size-3.5 shrink-0 accent-primary"
                         />
-                      </label>
-                    )
-                  })}
-                {textEffectMode === 'selected' && !selectedTextEffectIds.length && <p className="text-[11px] text-muted-foreground">Sem templates selecionados, a IA não adicionará efeitos de texto.</p>}
+                        <span className="min-w-0">
+                          <span className="block truncate text-[12px] font-semibold"><span className="mr-1.5 font-mono text-primary">{effect.id}</span>{effect.name}</span>
+                          <span className="mt-0.5 block text-[11px] leading-relaxed text-muted-foreground">{effect.description}</span>
+                          <span className="mt-1.5 block truncate rounded bg-background/60 px-1.5 py-1 text-[10px] text-foreground/80">{effect.previewText.replace(/[\*\[\]]/g, '')}</span>
+                        </span>
+                      </span>
+                    </label>
+                  )
+                })}
               </div>
+              {missingTextEffectSelection && <p role="alert" className="text-[11px] text-destructive">Selecione ao menos uma animação ou ative a escolha automática.</p>}
               <div className="flex flex-col gap-1.5 border-t border-border pt-2">
-                <span className="text-[11px] font-medium text-muted-foreground">Aparência e propriedades dos templates</span>
+                <span className="text-[11px] font-medium text-muted-foreground">Aparência e propriedades das animações</span>
                 {TEXT_EFFECTS.map(effect => {
                   const params = textEffectParams[effect.id]
                   const updateParams = (patch: Record<string, unknown>) => setTextEffectParams(current => ({...current, [effect.id]: {...current[effect.id], ...patch}}))
                   return <details key={effect.id} className="rounded-md border border-border px-2.5 py-2">
                     <summary className="cursor-pointer text-[11px] font-medium">{effect.id} · {effect.name}</summary>
                     <div className="mt-2 flex flex-col gap-2">
-                      <div className="aspect-video overflow-hidden rounded-md bg-black"><TextEffectPreview templateId={effect.id} params={params} /></div>
                       <PropSelect label="Fonte" value={String(params.fontFamily)} onChange={fontFamily => updateParams({fontFamily})} options={['Geist', 'Geist Mono', 'Arial', 'Montserrat', 'Georgia', 'Impact', 'Arial Black']} />
                       <PropSlider label="Tamanho" value={Number(params.fontScale)} min={effect.id === 'E003' ? 0.06 : 0.04} max={effect.id === 'E003' ? 0.2 : 0.18} step={0.001} onChange={fontScale => updateParams({fontScale})} />
                       <PropSlider label="Peso" value={Number(params.fontWeight)} min={300} max={900} step={100} onChange={fontWeight => updateParams({fontWeight})} />
@@ -269,6 +283,20 @@ export function AutoEditDialog() {
                 })}
               </div>
               <p className="text-[10px] leading-relaxed text-muted-foreground">A IA só pode usar palavras encontradas na transcrição e nunca executa código dos templates.</p>
+            </fieldset>
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="text-[11px] font-medium text-muted-foreground">Transições</legend>
+              <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+                Nenhuma transição foi fornecida no código ainda. As opções selecionáveis aparecerão aqui quando os recursos forem adicionados.
+              </p>
+            </fieldset>
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="text-[11px] font-medium text-muted-foreground">Gráficos, efeitos e referências de montagem</legend>
+              <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+                Nenhum recurso foi fornecido no código ainda. As opções selecionáveis aparecerão aqui quando os recursos forem adicionados.
+              </p>
             </fieldset>
 
             <Field label="Idioma da fala">
