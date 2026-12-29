@@ -68,7 +68,7 @@ export function ExportDialog() {
     setExportError(''); setPhase('rendering')
     try {
       if (format !== 'mp4-h264' || scale !== '100' || fps !== '30' || range !== 'all') throw Error('O render atual exporta o projeto inteiro em MP4 H.264, resolução original e 30 fps.')
-      await exportStudio({ aspect: ed.aspect, fps: ed.fps, clips: ed.clips, tracks: ed.tracks, media: ed.media, name: ed.projectName })
+      await exportStudio({ aspect: ed.aspect, fps: ed.fps, width: ed.dims.w, height: ed.dims.h, clips: ed.clips, tracks: ed.tracks, media: ed.media, name: ed.projectName })
       setPhase('done')
     } catch (error) {
       setExportError(error instanceof Error ? error.message : 'Falha na exportação.')
@@ -130,7 +130,7 @@ export function ExportDialog() {
           <Field label="Taxa de quadros">
             <NativeSelect value={fps} onChange={setFps} options={[{value:'30',label:'30 fps'}]} />
           </Field>
-          <p className="text-[11px] text-muted-foreground sm:col-span-2">O MP4 é baixado pelo navegador. Esta exportação processa cortes de vídeo contínuos com áudio original; motion, efeitos e legendas ainda não são compostos neste render.</p>
+          <p className="text-[11px] text-muted-foreground sm:col-span-2">O MP4 H.264 compõe vídeo, áudio, legendas e motion da timeline. O preview e a exportação exigem codecs compatíveis com o navegador; HEVC/H.265 deve ser convertido para H.264 antes da edição.</p>
         </div>
       )}
       {phase === 'rendering' && <div className="flex items-center gap-2 p-6 text-sm"><Loader2 className="size-4 animate-spin" /> Processando MP4 com FFmpeg…</div>}

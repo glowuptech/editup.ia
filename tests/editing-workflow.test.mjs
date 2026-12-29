@@ -71,6 +71,21 @@ test('automatic gap compaction follows the longest picture lane, not a sparse B-
   assert.equal(assembled.clips.find(clip=>clip.id==='main-1').length,180)
 })
 
+test('legacy bridge preserves executable motion composition data in both directions',()=>{
+  const tracks=[{id:'motion-1',name:'Motion',short:'M1',kind:'motion',locked:false,hidden:false,muted:false,solo:false}]
+  const code='function render({ctx, t}) { ctx.fillText(String(t), 0, 0) }'
+  const params={words:[{w:'Olá',s:0,e:0.4}],style:'kinetic'}
+  const source={id:'motion-1',trackId:'motion-1',name:'Olá',kind:'motion',start:0,duration:1,offset:0,code,params,templateId:'caption',keyframes:[],props:{}}
+  const legacy=toLegacy({name:'Projeto',aspect:'16:9',clips:[source],tracks})
+  assert.equal(legacy.clips[0].code,code)
+  assert.deepEqual(legacy.clips[0].params,params)
+  assert.equal(legacy.clips[0].templateId,'caption')
+  const restored=fromLegacy({clips:[{...legacy.clips[0],id:'new-motion-id'}]},[],tracks)[0]
+  assert.equal(restored.code,code)
+  assert.deepEqual(restored.params,params)
+  assert.equal(restored.templateId,'caption')
+})
+
 test('accepted speech cuts restore video and audio clips with their original media properties',()=>{
   const tracks=[
     {id:'v1',name:'Vídeo',short:'V1',kind:'video',locked:false,hidden:false,muted:false,solo:false},

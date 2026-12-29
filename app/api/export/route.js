@@ -1,14 +1,34 @@
-import {renderCuts} from '../../../lib/export.mjs';
-export const runtime='nodejs';
-export async function POST(request){
- try{
-  // Development-only synchronous route. Deploy authenticated dedicated workers before public exposure.
-  const max=Number(process.env.EDITUP_MAX_UPLOAD_BYTES||process.env.FRAMEFLOW_MAX_UPLOAD_BYTES||150*1024*1024);
-  const n=Number(request.headers.get('content-length')||0);
-  if(n>max+1024*1024)return Response.json({error:'Upload acima do limite local.'},{status:413});
-  const data=await request.formData(),project=JSON.parse(String(data.get('project')||'null')),files=new Map();
-  for(const [key,value] of data.entries())if(typeof value!=='string')files.set(key,value);
-  const output=await renderCuts(project,files);
-  return new Response(new Uint8Array(output),{headers:{'Content-Type':'video/mp4','Content-Disposition':'attachment; filename="editup-edicao.mp4"','Cache-Control':'no-store'}});
- }catch(e){console.error('Export failure:',e.message);return Response.json({error:e.code==='ENOENT'?'FFmpeg/FFprobe não encontrados. Instale e adicione ao PATH.':e.code?'Falha no processamento do arquivo. Confira o formato e os cortes.':e.message},{status:400})}
+import {renderCuts} from '../../../lib/export.mjs'
+import {renderStudioWithRemotion} from '../../../lib/editup/remotion-export.mjs'
+import {guardRequest, json} from '../../../lib/openai/route.mjs'
+
+export const runtime = 'nodejs'
+export const maxDuration = 300
+
+export async function POST(request) {
+  const blocked = guardRequest(request, {bucket: 'editup-export', limit: 3})
+  if (blocked) return blocked
+  try {
+    const max = Number(process.env.EDITUP_MAX_UPLOAD_BYTES || process.env.FRAMEFLOW_MAX_UPLOAD_BYTES || 150 * 1024 * 1024)
+    const length = Number(request.headers.get('content-length') || 0)
+    if (length > max + 1_048_576) return json({error: 'Upload acima do limite local.'}, 413)
+    const data = await request.formData()
+    const output = data.get('engine') === 'remotion'
+      ? await renderStudioWithRemotion(data)
+      : await (() => {
+          const project = JSON.parse(String(data.get('project') || 'null'))
+          const files = new Map()
+          for (const [key, value] of data.entries()) if (typeof value !== 'string') files.set(key, value)
+          return renderCuts(project, files)
+        })()
+    return new Response(new Uint8Array(output), {headers: {'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="editup-edicao.mp4"', 'Cache-Control': 'no-store'}})
+  } catch (error) {
+    const detail = String(error?.message ?? '')
+    console.error('Export failure:', detail.split('\n')[0].slice(0, 240))
+    const status = error?.name === 'ZodError' ? 400 : 500
+    const message = error?.code === 'ENOENT'
+      ? 'O motor de renderização não encontrou uma dependência necessária.'
+      : detail.split('\n')[0].slice(0, 240) || 'Falha ao renderizar o vídeo.'
+    return json({error: message}, status)
+  }
 }
