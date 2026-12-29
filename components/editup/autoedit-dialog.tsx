@@ -228,7 +228,7 @@ export function AutoEditDialog() {
                 </span>
                 <Switch checked={textEffectMode === 'automatic'} onCheckedChange={(checked) => setTextEffectMode(checked ? 'automatic' : 'selected')} aria-label="Escolha automática de animações pela IA" />
               </label>
-              <p className="text-[11px] text-muted-foreground">Selecione uma ou mais animações para limitar as opções da IA.</p>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">{textEffectMode === 'selected' ? 'No modo manual, cada animação marcada será aplicada a uma frase falada compatível. Se faltar fala adequada, o resultado informará qual não pôde ser inserida.' : 'No modo automático, a IA escolhe entre as animações marcadas e pode decidir não inserir nenhuma.'}</p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {TEXT_EFFECTS.map((effect: {id: string; name: string; description: string; previewText: string}) => {
                   const checked = selectedTextEffectIds.includes(effect.id)

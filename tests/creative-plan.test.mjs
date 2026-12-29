@@ -61,6 +61,39 @@ test('reframe feature disabled does not apply visual zoom decisions', () => {
   assert.equal(result.clips[0].zoom, undefined)
 })
 
+test('explicitly selected text effects are inserted from contiguous transcript phrases when AI returns none', () => {
+  const plan = {
+    clips: [{id: 'clip-1', assetId: 'asset-1', from: 0, to: 16}],
+    graphics: [], textEffects: [], summary: '1 trecho(s)',
+    captions: {enabled: true, style: 'clean-bar', emphasis: []}, notes: [],
+  }
+  const transcript = [
+    ...['Hoje', 'vamos', 'criar', 'ideias'].map((w, i) => ({w, s: 1 + i * 0.3, e: 1.2 + i * 0.3})),
+    ...['Agora', 'vamos', 'falar', 'claro'].map((w, i) => ({w, s: 5 + i * 0.3, e: 5.2 + i * 0.3})),
+    ...['Juntos', 'vamos', 'seguir', 'em', 'frente'].map((w, i) => ({w, s: 9 + i * 0.3, e: 9.2 + i * 0.3})),
+  ]
+  const selected = ['E002', 'E003', 'E007']
+  const result = applyCreativeDecisions(plan, {graphics: [], textEffects: [], captionStyle: 'clean-bar', emphasis: [], rationale: ''}, [], {
+    allowedTextEffectIds: selected,
+    requiredTextEffectIds: selected,
+    wordsByAsset: new Map([['asset-1', transcript]]),
+  })
+
+  assert.deepEqual(result.textEffects.map(effect => effect.templateId), selected)
+  assert.deepEqual(result.textEffects.map(effect => effect.at), [1, 5, 9])
+  assert.ok(result.textEffects.every(effect => effect.duration >= 0.2 && effect.duration <= 12))
+  assert.match(result.notes.join(' '), /Animações selecionadas inseridas na timeline: E002, E003, E007/)
+})
+
+test('explicit selection reports effects that lack a matching spoken phrase', () => {
+  const plan = {clips: [{id: 'clip-1', assetId: 'asset-1', from: 0, to: 4}], graphics: [], captions: {enabled: true, style: 'clean-bar', emphasis: []}, notes: []}
+  const result = applyCreativeDecisions(plan, {graphics: [], textEffects: [], captionStyle: 'clean-bar', emphasis: [], rationale: ''}, [], {
+    allowedTextEffectIds: ['E002'], requiredTextEffectIds: ['E002'], wordsByAsset: new Map([['asset-1', [{w: 'Oi', s: 1, e: 1.2}]]]),
+  })
+  assert.equal(result.textEffects.length, 0)
+  assert.match(result.notes.join(' '), /Não foi possível inserir E002/)
+})
+
 test('invalid caption styles and emphasis not present in speech are rejected', () => {
   const plan = {graphics: [], captions: {enabled: true, style: 'clean-bar', emphasis: ['base']}, notes: []}
   const result = applyCreativeDecisions(plan, {graphics: [], captionStyle: 'made-up', emphasis: ['fake'], rationale: ''}, ['real'])

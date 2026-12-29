@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {validateCutExport,renderCuts} from '../lib/export.mjs';
 import {checkMediaTools,ffmpegPath,ffprobePath} from '../lib/ffmpeg-tools.mjs';
 import {createProject,applyOperation} from '../lib/timeline.mjs';
+import {makeProps} from '../lib/engine/defaults.mjs';
 import {execFileSync} from 'node:child_process';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {renderStudioWithRemotion} from '../lib/editup/remotion-export.mjs';
 test('rejects non-renderable demo or gaps',()=>{assert.throws(()=>validateCutExport(createProject(true)));const p=createProject(false);p.clips=[{id:'x',track:'video',assetId:'src',start:10,length:30,sourceIn:0}];assert.throws(()=>validateCutExport(p));});
 test('bundled FFmpeg and FFprobe support the required codecs',async()=>{
   const tools=await checkMediaTools()
@@ -37,6 +39,35 @@ test('MP4 export keeps the first frame after a take splice and exact CFR duratio
     assert.ok(frame[0]>30,`expected a visible frame at splice, got grayscale=${frame[0]}`)
     const frames=execFileSync(ffprobePath,['-v','error','-count_frames','-select_streams','v:0','-show_entries','stream=nb_read_frames','-of','csv=p=0',output]).toString().trim()
     assert.equal(frames,'60')
+  }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('Remotion export includes an explicitly selected text animation in the MP4',{timeout:180000},async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'text-effect-render-'))
+  try{
+    const source=path.join(dir,'source.mp4')
+    execFileSync(ffmpegPath,['-v','error','-f','lavfi','-i','color=c=black:s=320x180:r=30','-t','1','-c:v','libx264','-pix_fmt','yuv420p',source])
+    const project={
+      name:'Teste de efeito',width:320,height:240,fps:30,durationInFrames:30,
+      clips:[
+        {id:'video',trackId:'video-track',name:'Fundo',kind:'video',start:0,duration:1,offset:0,mediaId:'source',props:makeProps(),keyframes:[]},
+        {id:'effect',trackId:'motion-track',name:'E002 · Texto',kind:'motion',start:0,duration:1,offset:0,templateId:'E002',params:{text:'Teste *real',wordIntervalFrames:2,wordRevealFrames:4,fontScale:0.2,colorMode:'solid',textColor:'#FFFFFF',highlightColor:'#FFFFFF'},props:makeProps(),keyframes:[]},
+      ],
+      tracks:[
+        {id:'motion-track',kind:'motion',hidden:false,muted:false,solo:false},
+        {id:'video-track',kind:'video',hidden:false,muted:false,solo:false},
+      ],
+      media:[{id:'source',kind:'video',name:'source.mp4',hasAudio:false}],
+    }
+    const form=new FormData()
+    form.set('project',JSON.stringify(project))
+    form.set('source',new File([await readFile(source)],'source.mp4',{type:'video/mp4'}))
+    const output=path.join(dir,'out.mp4')
+    const buffer=await renderStudioWithRemotion(form)
+    await (await import('node:fs/promises')).writeFile(output,buffer)
+    const frame=execFileSync(ffmpegPath,['-v','error','-ss','0.65','-i',output,'-frames:v','1','-vf','scale=320:240,format=gray','-f','rawvideo','-'],{maxBuffer:320*240})
+    assert.equal(frame.length,320*240)
+    assert.ok(frame.some(value=>value>180),'expected visible bright text on the black source frame')
   }finally{await rm(dir,{recursive:true,force:true})}
 })
 
