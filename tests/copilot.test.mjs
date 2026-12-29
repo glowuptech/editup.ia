@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {POST} from '../app/api/copilot/route.js'
 import {proposalFor} from '../lib/copilot.mjs'
 import {applyOperation,createProject} from '../lib/timeline.mjs'
+import {expectOpenAI,jsonRequest,responsesReply,useServerKey} from './openai-helpers.mjs'
 
 test('GPT proposals leave the timeline untouched until applied and preserve the original',()=>{
   const project=createProject(true)
@@ -18,47 +19,40 @@ test('GPT proposals leave the timeline untouched until applied and preserve the 
   assert.equal(proposalFor('unsupported',clip,0),null)
 })
 
-test('GPT verifies access and accepts only a structured action',async t=>{
-  const env={
-    NEXT_PUBLIC_SUPABASE_URL:'https://supabase.invalid',
-    NEXT_PUBLIC_SUPABASE_ANON_KEY:'sb_anon_test',
-    EDITUP_ADMIN_USER_IDS:'admin',
-    OPENAI_API_KEY:'sk-test',
-    EDITUP_SETTINGS_ENCRYPTION_KEY:''
-  }
-  const previous=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]))
-  Object.assign(process.env,env)
-  t.after(()=>{
-    for (const [key,value] of Object.entries(previous)) {
-      if (value===undefined) delete process.env[key]
-      else process.env[key]=value
-    }
-  })
+test('the copilot uses the server key, accepts only same-site requests and a structured action',async t=>{
+  useServerKey(t)
   let providerCalls=0
   let proposed={action:'square'}
   t.mock.method(globalThis,'fetch',async (url,options)=>{
-    if (String(url).startsWith(env.NEXT_PUBLIC_SUPABASE_URL)) {
-      assert.equal(new Headers(options.headers).get('apikey'),env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
-      return Response.json({id:new Headers(options.headers).get('authorization').endsWith('admin')?'admin':'other'})
-    }
-    assert.equal(String(url),'https://api.openai.com/v1/responses')
     providerCalls++
-    const body=JSON.parse(options.body)
+    const body=expectOpenAI(url,options,'/responses')
     assert.equal(body.input,'Deixe em formato quadrado')
     assert.equal(body.store,false)
     assert.equal(body.text.format.strict,true)
-    return Response.json({status:'completed',output:[{type:'message',content:[
-      {type:'output_text',text:JSON.stringify(proposed)}
-    ]}]})
+    return responsesReply(proposed)
   })
-  const request=token=>new Request('https://editup.invalid/api/copilot',{
-    method:'POST',headers:token?{Authorization:'Bearer '+token}:{},
-    body:JSON.stringify({prompt:'Deixe em formato quadrado'})
-  })
-  assert.equal((await POST(request())).status,401)
-  assert.equal((await POST(request('other'))).status,403)
+  const prompt={prompt:'Deixe em formato quadrado'}
+  assert.equal((await POST(jsonRequest('/api/copilot',prompt,{origin:'https://elsewhere.invalid'}))).status,403)
+  assert.equal((await POST(jsonRequest('/api/copilot',prompt,{origin:null}))).status,403)
+  assert.equal((await POST(jsonRequest('/api/copilot',{prompt:''}))).status,400)
   assert.equal(providerCalls,0)
-  assert.deepEqual(await (await POST(request('admin'))).json(),{action:'square'})
+  assert.deepEqual(await (await POST(jsonRequest('/api/copilot',prompt))).json(),{action:'square'})
+  assert.equal(providerCalls,1)
   proposed={action:'exec'}
-  assert.equal((await POST(request('admin'))).status,502)
+  const rejected=await POST(jsonRequest('/api/copilot',prompt))
+  assert.equal(rejected.status,502)
+  assert.equal((await rejected.json()).code,'bad_output')
+})
+
+test('the copilot explains a missing or malformed OPENAI_API_KEY without calling the provider',async t=>{
+  t.mock.method(globalThis,'fetch',async ()=>assert.fail('Sem chave válida a OpenAI não deve ser chamada'))
+  const prompt={prompt:'Deixe em formato quadrado'}
+  useServerKey(t,null)
+  const missing=await POST(jsonRequest('/api/copilot',prompt))
+  assert.equal(missing.status,503)
+  assert.equal((await missing.json()).code,'key_missing')
+  useServerKey(t,'sk-curta')
+  const malformed=await POST(jsonRequest('/api/copilot',prompt))
+  assert.equal(malformed.status,503)
+  assert.equal((await malformed.json()).code,'key_malformed')
 })

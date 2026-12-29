@@ -1,6 +1,7 @@
 import {z} from 'zod'
-import {openAIKey, OpenAIAccessError} from '../../../../lib/openai-access.mjs'
-import {openAIFailure} from '../../../../lib/openai-errors.mjs'
+import {requireServerKey} from '../../../../lib/openai/key.mjs'
+import {createResponse} from '../../../../lib/openai/responses.mjs'
+import {errorResponse, guardRequest} from '../../../../lib/openai/route.mjs'
 import {listSkills, readSkill, readSkillFile, runSkillScript, SkillError} from '../../../../lib/skills/registry.mjs'
 import {listTemplates, readTemplate} from '../../../../lib/templates/registry.mjs'
 import {validateComposition} from '../../../../lib/composition/validate.mjs'
@@ -28,26 +29,19 @@ Regras: apenas função render; sem import/require/fetch/Date/Math.random; deter
 async function delegate(request, args, models) {
   const role = ['coder', 'reviewer', 'planner'].includes(args.role) ? args.role : null
   if (!role || typeof args.task !== 'string') throw new SkillError('delegate exige role válido e task.')
-  const apiKey = await openAIKey(request)
+  const key = requireServerKey()
   const chosen = models?.[role] ?? process.env.EDITUP_OPENAI_MODEL ?? DEFAULT_MODEL
-  const response = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST', signal: AbortSignal.timeout(90000), redirect: 'error', cache: 'no-store',
-    headers: {Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json'},
-    body: JSON.stringify({
-      model: chosen, store: false, max_output_tokens: 5000, instructions: ROLE_PROMPT[role],
-      input: `${String(args.task).slice(0, 8000)}${args.context ? `\n\nContexto:\n${String(args.context).slice(0, 20000)}` : ''}`,
-    }),
+  const {text} = await createResponse({
+    key, model: chosen, label: `agent-tool:${role}`, maxOutputTokens: 5000, timeoutMs: 90000, retries: 1,
+    instructions: ROLE_PROMPT[role], signal: request.signal,
+    input: `${String(args.task).slice(0, 8000)}${args.context ? `\n\nContexto:\n${String(args.context).slice(0, 20000)}` : ''}`,
   })
-  if (!response.ok) {
-    const failure = await openAIFailure(response, `agent/tool:${role}`)
-    throw new SkillError(failure.body.error, failure.status)
-  }
-  const result = await response.json()
-  const text = result.output?.find(item => item.type === 'message')?.content?.find(part => part.type === 'output_text')?.text ?? ''
   return {role, model: chosen, text}
 }
 
 export async function POST(request) {
+  const blocked = guardRequest(request, {bucket: 'agent-tool', limit: 120})
+  if (blocked) return blocked
   const parsed = body.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return reply({error: 'Requisição inválida.'}, 400)
   const {name, args, models} = parsed.data
@@ -64,8 +58,8 @@ export async function POST(request) {
       default: return reply({error: `Ferramenta de servidor desconhecida: ${name}`}, 404)
     }
   } catch (error) {
-    if (error instanceof OpenAIAccessError) return reply({error: error.message}, error.status)
     if (error instanceof SkillError) return reply({error: error.message}, error.status)
+    if (name === 'delegate') return errorResponse(error, 'agent-tool')
     return reply({error: `Falha ao executar ${name}.`}, 500)
   }
 }

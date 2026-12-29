@@ -1,14 +1,14 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { BrainCircuit, Cloud, CreditCard, KeyRound, Loader2, Settings2, ShieldCheck } from 'lucide-react'
+import { Cloud, CreditCard, KeyRound, Loader2, Settings2, ShieldCheck } from 'lucide-react'
 import { useEditor } from '@/lib/editup/store'
 import { browserIntegration, saveBrowserIntegration } from '@/lib/browser-integrations-client.mjs'
 import { Modal } from './ui-kit'
-import { OpenAIDiagnostics } from './openai-diagnostics'
+import { OpenAIConnection } from './openai-connection'
 
-type Provider = 'openai' | 'dropbox'
-type Status = {ready:boolean;openai:boolean;dropbox:boolean}
-const labels = {openai:'OpenAI',dropbox:'Dropbox'}
+type Provider = 'dropbox'
+type Status = {ready:boolean;dropbox:boolean}
+const labels = {dropbox:'Dropbox'}
 export function SettingsDialog() {
   const ed=useEditor()
   const [section,setSection]=useState<'connections'|'usage'>('connections')
@@ -62,25 +62,25 @@ export function SettingsDialog() {
         {error&&<div role="alert" className="flex items-center justify-between gap-3 rounded-md bg-destructive/10 p-2 text-xs text-destructive"><span>{error}</span>{statusError&&<button type="button" onClick={()=>{setError('');setStatusError(false);setStatus(null);setStatusAttempt(attempt=>attempt+1)}} className="shrink-0 rounded border border-destructive/30 px-2 py-1">Tentar novamente</button>}</div>}
         {message&&<p role="status" className="rounded-md bg-ai/10 p-2 text-xs text-ai">{message}</p>}
         {section==='connections'?<>
-          <p className="text-xs text-muted-foreground">Cadastre suas próprias chaves neste navegador. A conexão não exige login no Supabase.</p>
-          {status&&!status.ready&&<p className="rounded-md border border-warn/40 p-2 text-xs text-warn">Configure EDITUP_BROWSER_INTEGRATIONS_KEY na Vercel para habilitar o cadastro seguro.</p>}
-          {(['openai','dropbox'] as const).map(id=><div key={id} className="rounded-lg border border-border bg-raised/60">
+          <p className="text-xs text-muted-foreground">A OpenAI usa a chave configurada no servidor. O Dropbox usa um token cadastrado neste navegador.</p>
+          <OpenAIConnection/>
+          {status&&!status.ready&&<p className="rounded-md border border-warn/40 p-2 text-xs text-warn">Configure EDITUP_BROWSER_INTEGRATIONS_KEY na Vercel para habilitar o cadastro do Dropbox.</p>}
+          {(['dropbox'] as const).map(id=><div key={id} className="rounded-lg border border-border bg-raised/60">
             <button type="button" onClick={()=>setOpen(open===id?null:id)} aria-expanded={open===id} className="flex w-full items-center gap-3 px-3 py-3 text-left">
-              {id==='openai'?<BrainCircuit className="size-4 text-primary"/>:<Cloud className="size-4 text-primary"/>}
+              <Cloud className="size-4 text-primary"/>
               <span className="flex-1 text-sm font-medium">{labels[id]}</span>
               <span className={`text-[11px] ${status?.[id]?'text-ai':'text-muted-foreground'}`}>{status?.[id]?'Configurada':'Conectar'}</span>
             </button>
             {open===id&&<div className="space-y-3 border-t border-border px-3 py-3">
               <form onSubmit={event=>submit(event,id)} className="space-y-2">
-                <label className="block text-xs">{id==='openai'?'Chave de API do projeto OpenAI':'Token de acesso do Dropbox'}<input name="token" type="password" required maxLength={1800} autoComplete="new-password" disabled={!status?.ready||!!busy} className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" /></label>
+                <label className="block text-xs">Token de acesso do Dropbox<input name="token" type="password" required maxLength={1800} autoComplete="new-password" disabled={!status?.ready||!!busy} className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" /></label>
                 {id==='dropbox'&&<label className="block text-xs">Pasta autorizada<input name="path" placeholder="/Clientes/Estúdio" required maxLength={500} disabled={!status?.ready||!!busy} className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" /></label>}
                 <button disabled={!status?.ready||!!busy} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50">{busy===id?<Loader2 className="size-3 animate-spin"/>:'Verificar e salvar'}</button>
               </form>
               {status?.[id]&&<div className="flex gap-2"><button disabled={!!busy} onClick={()=>action(id,'check')} className="rounded-md border border-border px-2 py-1 text-xs">Testar conexão</button><button disabled={!!busy} onClick={()=>action(id,'reset')} className="rounded-md border border-border px-2 py-1 text-xs">Remover deste navegador</button></div>}
             </div>}
           </div>)}
-          <OpenAIDiagnostics/>
-          <p className="flex items-center gap-2 text-[11px] text-muted-foreground"><ShieldCheck className="size-3"/> As credenciais são protegidas no servidor e vinculadas a este navegador.</p>
+          <p className="flex items-center gap-2 text-[11px] text-muted-foreground"><ShieldCheck className="size-3"/> A chave da OpenAI nunca chega ao navegador. O token do Dropbox é protegido no servidor e vinculado a este navegador.</p>
         </>:<div className="space-y-3 text-xs text-muted-foreground"><p>Consulte o consumo de tokens e pagamentos diretamente no provedor.</p><a href="https://platform.openai.com/usage" target="_blank" rel="noopener noreferrer" className="block text-primary underline">Uso de tokens da OpenAI</a><a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer" className="block text-primary underline">Pagamentos da OpenAI</a><a href="https://vercel.com/dashboard" target="_blank" rel="noopener noreferrer" className="block text-primary underline">Cobrança da Vercel</a></div>}
       </div>
     </div>

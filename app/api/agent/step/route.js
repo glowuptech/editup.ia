@@ -1,12 +1,12 @@
 import {z} from 'zod'
-import {openAIKey, OpenAIAccessError} from '../../../../lib/openai-access.mjs'
-import {openAIFailure} from '../../../../lib/openai-errors.mjs'
+import {badRequest} from '../../../../lib/openai/errors.mjs'
+import {createResponse} from '../../../../lib/openai/responses.mjs'
+import {json, openaiRoute} from '../../../../lib/openai/route.mjs'
 import {SYSTEM_PROMPT, toResponsesTools, DEFAULT_MODEL} from '../../../../lib/agent/tools.mjs'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
 
-const reply = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'private, no-store'}})
 const input = z.object({
   model: z.string().regex(/^[a-zA-Z0-9._:-]{2,60}$/).optional(),
   input: z.array(z.record(z.string(), z.unknown())).min(1).max(400),
@@ -14,29 +14,17 @@ const input = z.object({
 
 const reasoning = model => /^(o\d|gpt-5)/.test(model)
 
-export async function POST(request) {
-  try {
-    const apiKey = await openAIKey(request)
-    const parsed = input.safeParse(await request.json().catch(() => null))
-    if (!parsed.success) return reply({error: 'Requisição inválida para o agente.'}, 400)
-    const model = parsed.data.model ?? process.env.EDITUP_OPENAI_MODEL ?? DEFAULT_MODEL
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST', signal: AbortSignal.timeout(100000), redirect: 'error', cache: 'no-store',
-      headers: {Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        model, store: false, instructions: SYSTEM_PROMPT, input: parsed.data.input,
-        tools: toResponsesTools(), tool_choice: 'auto', parallel_tool_calls: false, max_output_tokens: 6000,
-        ...(reasoning(model) ? {include: ['reasoning.encrypted_content']} : {}),
-      }),
-    })
-    if (!response.ok) {
-      const failure = await openAIFailure(response, 'agent/step')
-      return reply(failure.body, failure.status)
-    }
-    const result = await response.json()
-    return reply({status: result.status, output: result.output ?? [], usage: result.usage ?? null})
-  } catch (error) {
-    if (error instanceof OpenAIAccessError) return reply({error: error.message}, error.status)
-    return reply({error: 'Não foi possível consultar o agente. Tente novamente.'}, 502)
-  }
-}
+export const POST = openaiRoute({bucket: 'agent-step', limit: 60}, async ({request, key, signal}) => {
+  const parsed = input.safeParse(await request.json().catch(() => null))
+  if (!parsed.success) throw badRequest('Requisição inválida para o agente.')
+  const model = parsed.data.model ?? process.env.EDITUP_OPENAI_MODEL ?? DEFAULT_MODEL
+  const {raw} = await createResponse({
+    key, signal, model, label: 'agent-step', requireText: false, maxOutputTokens: 6000, timeoutMs: 100000, retries: 1,
+    instructions: SYSTEM_PROMPT, input: parsed.data.input,
+    extra: {
+      tools: toResponsesTools(), tool_choice: 'auto', parallel_tool_calls: false,
+      ...(reasoning(model) ? {include: ['reasoning.encrypted_content']} : {}),
+    },
+  })
+  return json({status: raw.status, output: raw.output ?? [], usage: raw.usage ?? null})
+})

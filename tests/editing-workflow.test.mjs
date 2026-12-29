@@ -4,7 +4,7 @@ import {createProject,applyOperation} from '../lib/timeline.mjs'
 import {assembleSpeechEdit,speechClips} from '../lib/speech-edit.mjs'
 import {createWave,silenceRanges,MIN_TRANSCRIPTION_AUDIO_BYTES} from '../lib/speech-audio.mjs'
 import {skillForPrompt,languageForPrompt} from '../lib/editing-skills.mjs'
-import {credentialCookie} from '../lib/browser-integrations.mjs'
+import {expectOpenAI,jsonRequest,responsesReply,useServerKey,ORIGIN} from './openai-helpers.mjs'
 import {fromLegacy,toLegacy} from '../lib/editup/legacy-bridge-core.mjs'
 import {legacyVolumeFromDecibels} from '../lib/speech-edit.mjs'
 import {contextualPhraseBatches,phrasesFromWords,retakeCandidates,approvedRetakes,plannedPhraseCuts,protectedPauses,reviewPosition} from '../lib/montage-analysis.mjs'
@@ -125,92 +125,75 @@ test('silence analysis is optional and does not stop speech transcription',async
   assert.deepEqual(await detectSilenceIfAvailable(new Blob(),async()=>{throw Error('FFmpeg unavailable')}),[])
 })
 
+const speechUrl=ORIGIN+'/api/editing-skills'
+const speechRequest=(form,origin=ORIGIN)=>new Request(speechUrl,{method:'POST',headers:origin?{Origin:origin}:{},body:form})
+
 test('the speech endpoint rejects audio shorter than OpenAI minimum before sending it',async t=>{
-  const previous=process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
-  process.env.EDITUP_BROWSER_INTEGRATIONS_KEY='34'.repeat(32)
-  t.after(()=>{
-    if(previous===undefined)delete process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
-    else process.env.EDITUP_BROWSER_INTEGRATIONS_KEY=previous
-  })
-  const url='https://editup.invalid/api/editing-skills'
-  const cookie=credentialCookie(new Request(url),'openai',{key:'sk-workflow-test'}).split(';')[0]
+  useServerKey(t)
   t.mock.method(globalThis,'fetch',async()=>{assert.fail('Áudio curto não deve ser enviado à OpenAI')})
   const form=new FormData()
   form.set('audio',createWave(new Float32Array((MIN_TRANSCRIPTION_AUDIO_BYTES-44)/2-1)),'sample.wav')
-  const result=await POST(new Request(url,{method:'POST',headers:{Cookie:cookie,Origin:'https://editup.invalid'},body:form}))
+  const result=await POST(speechRequest(form))
   assert.equal(result.status,400)
   assert.match((await result.json()).error,/pelo menos 0,1 segundo/)
 })
 
-test('the speech endpoint requires access and returns timestamped segments without provider secrets',async t=>{
-  const previous=process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
-  process.env.EDITUP_BROWSER_INTEGRATIONS_KEY='34'.repeat(32)
-  t.after(()=>{
-    if(previous===undefined)delete process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
-    else process.env.EDITUP_BROWSER_INTEGRATIONS_KEY=previous
-  })
-  const url='https://editup.invalid/api/editing-skills'
-  const cookie=credentialCookie(new Request(url),'openai',{key:'sk-workflow-test'}).split(';')[0]
+test('the speech endpoint is same-site only and returns timestamped segments without provider secrets',async t=>{
+  useServerKey(t)
   t.mock.method(globalThis,'fetch',async (target,options)=>{
-    assert.equal(new Headers(options.headers).get('authorization'),'Bearer sk-workflow-test')
-    assert.equal(target,'https://api.openai.com/v1/audio/transcriptions')
-    assert.equal(options.body.get('model'),'whisper-1')
+    const form=expectOpenAI(target,options,'/audio/transcriptions')
+    assert.equal(form.get('model'),'whisper-1')
     return Response.json({segments:[{start:0.2,end:1.4,text:'Olá'}],words:[{start:0.2,end:1.4,word:'Olá'}]})
   })
-  assert.equal((await POST(new Request(url,{method:'POST'}))).status,401)
-  const form=new FormData()
-  form.set('precision','word')
-  form.set('audio',createWave(new Float32Array(32000)),'sample.wav')
-  const result=await POST(new Request(url,{method:'POST',headers:{Cookie:cookie,Origin:'https://editup.invalid'},body:form}))
-  const answer=await result.json()
+  const build=()=>{
+    const form=new FormData()
+    form.set('precision','word')
+    form.set('audio',createWave(new Float32Array(32000)),'sample.wav')
+    return form
+  }
+  assert.equal((await POST(speechRequest(build(),null))).status,403)
+  assert.equal((await POST(speechRequest(build(),'https://elsewhere.invalid'))).status,403)
+  const result=await POST(speechRequest(build()))
+  assert.equal(result.status,200)
+  const raw=await result.text()
+  assert.ok(!raw.includes('sk-'))
+  const answer=JSON.parse(raw)
   assert.deepEqual(answer.segments,[{start:0.2,end:1.4,text:'Olá'}])
   assert.deepEqual(answer.words,[{start:0.2,end:1.4,word:'Olá'}])
   assert.ok(answer.silence.some(item=>item.end-item.start>1.5))
 })
 
-test('unexpected editing failures log only their stage and a redacted error message',async t=>{
-  const previous=process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
-  process.env.EDITUP_BROWSER_INTEGRATIONS_KEY='78'.repeat(32)
-  t.after(()=>{
-    if(previous===undefined)delete process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
-    else process.env.EDITUP_BROWSER_INTEGRATIONS_KEY=previous
-  })
-  const url='https://editup.invalid/api/editing-skills'
-  const cookie=credentialCookie(new Request(url),'openai',{key:'sk-workflow-test'}).split(';')[0]
+test('network failures become a typed error and log neither the key nor the spoken text',async t=>{
+  useServerKey(t)
   const entries=[]
   t.mock.method(globalThis,'fetch',async()=>{throw new TypeError('synthetic failure')})
+  t.mock.method(console,'warn',(...args)=>entries.push(args))
   t.mock.method(console,'error',(...args)=>entries.push(args))
-  const result=await POST(new Request(url,{method:'POST',headers:{Cookie:cookie,Origin:'https://editup.invalid','Content-Type':'application/json'},
-    body:JSON.stringify({action:'planMontage',phrases:[{id:0,start:0,end:20,text:'fala privada'}]})}))
+  const result=await POST(jsonRequest('/api/editing-skills',{action:'planMontage',phrases:[{id:0,start:0,end:20,text:'fala privada'}]}))
   assert.equal(result.status,502)
-  assert.equal(entries[0][0],'[editing-skills] request failed')
-  assert.deepEqual(entries[0][1],{stage:'montage analysis',name:'TypeError',message:'synthetic failure',status:undefined})
-  assert.ok(!JSON.stringify(entries).includes('fala privada'))
+  const answer=await result.json()
+  assert.equal(answer.code,'network')
+  assert.equal(answer.retryable,true)
+  assert.ok(entries.length>0)
+  const logged=JSON.stringify(entries)
+  assert.ok(!logged.includes('fala privada'))
+  assert.ok(!logged.includes('sk-'))
 })
 
 test('the editing specialist reviews every timed phrase with structured output',async t=>{
-  const previous=process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
-  process.env.EDITUP_BROWSER_INTEGRATIONS_KEY='56'.repeat(32)
-  t.after(()=>{
-    if(previous===undefined)delete process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
-    else process.env.EDITUP_BROWSER_INTEGRATIONS_KEY=previous
-  })
-  const url='https://editup.invalid/api/editing-skills'
-  const cookie=credentialCookie(new Request(url),'openai',{key:'sk-workflow-test'}).split(';')[0]
+  useServerKey(t)
   t.mock.method(globalThis,'fetch',async (target,options)=>{
-    assert.equal(target,'https://api.openai.com/v1/responses')
-    const body=JSON.parse(options.body)
+    const body=expectOpenAI(target,options,'/responses')
     assert.equal(body.model,process.env.EDITUP_OPENAI_MODEL||'gpt-4.1-mini')
     assert.equal(body.text.format.name,'planMontage')
     assert.equal(JSON.parse(body.input).phrases.length,2)
-    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({decisions:[
+    return responsesReply({decisions:[
       {id:0,remove:true,kind:'retake',keepId:1,reason:'Primeira tomada incompleta.'},
       {id:1,remove:false,kind:'keep',keepId:null,reason:'Versão completa.'}
-    ]})}]}]})
+    ]})
   })
-  const result=await POST(new Request(url,{method:'POST',headers:{Cookie:cookie,Origin:'https://editup.invalid','Content-Type':'application/json'},
-    body:JSON.stringify({action:'planMontage',phrases:[{id:0,start:0,end:30,text:'Vou falar'},
-      {id:1,start:45,end:90,text:'Vou falar com você'}]})}))
+  const result=await POST(jsonRequest('/api/editing-skills',{action:'planMontage',phrases:[
+    {id:0,start:0,end:30,text:'Vou falar'},{id:1,start:45,end:90,text:'Vou falar com você'}]}))
   assert.equal(result.status,200)
   assert.equal((await result.json()).decisions.length,2)
 })
