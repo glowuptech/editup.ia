@@ -82,9 +82,6 @@ export function AutoEditDialog() {
     return Object.fromEntries(sharedKeys.map(key => [key, defaults[key] ?? '#FF8AC8']))
   })
   const resolvedTextEffectParams = Object.fromEntries(TEXT_EFFECTS.map(effect => [effect.id, normalizeTextEffectParams(effect.id, {...textEffectParams[effect.id], ...globalTextStyle})!]))
-  const [brief, setBrief] = useState('')
-  const [model, setModel] = useState('')
-  const [target, setTarget] = useState('')
   const [autoExport, setAutoExport] = useState(true)
   const [language, setLanguage] = useState('auto')
   const [replace, setReplace] = useState(true)
@@ -133,7 +130,7 @@ export function AutoEditDialog() {
     setStages({})
     try {
       const result = await runAutoEdit({
-        ed, brief, model: model.trim() || openai.status?.model || undefined, target: target ? Number(target) : null,
+        ed, model: ed.aiModel, target: null,
         style,
         features,
         textEffectMode,
@@ -283,15 +280,7 @@ export function AutoEditDialog() {
       <div className="flex flex-col gap-4 p-4">
         {phase === 'config' && (
           <>
-            <label className="grid gap-1 text-sm">Orientação da edição
-              <textarea className="rounded border bg-background p-2" value={brief} maxLength={2000} onChange={e => setBrief(e.target.value)} placeholder="Abra pelo resultado e depois mostre como foi feito." />
-            </label>
-            <label className="grid gap-1 text-sm">Modelo OpenAI para montagem e direção visual
-              <input className="rounded border bg-background p-2" value={model} onChange={e => setModel(e.target.value)} placeholder={openai.status?.model || 'Modelo configurado no servidor'} maxLength={60} />
-            </label>
-            <label className="grid gap-1 text-sm">Duração máxima em segundos (opcional)
-              <input type="number" min={1} max={36000} className="rounded border bg-background p-2" value={target} onChange={e => setTarget(e.target.value)} />
-            </label>
+            <p className="text-xs text-muted-foreground">A IA analisa os takes e define a direção e a duração da montagem. Modelo compartilhado com o Inbox: <span className="font-medium text-foreground">{ed.aiModel}</span>.</p>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoExport} onChange={e => setAutoExport(e.target.checked)} />Exportar MP4 após a revisão</label>
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-[11px] font-medium text-muted-foreground">Estilo da edição</legend>

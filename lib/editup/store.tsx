@@ -69,6 +69,7 @@ interface UIState {
   safeGuides: boolean
   previewZoom: number
   previewQuality: PreviewQuality
+  aiModel: string
 }
 
 const INITIAL_UI: UIState = {
@@ -99,6 +100,7 @@ const INITIAL_UI: UIState = {
   safeGuides: false,
   previewZoom: 1,
   previewQuality: 'Completa',
+  aiModel: 'gpt-4.1-mini',
 }
 
 export function libraryKindToTrack(item: LibraryItem): TrackKind | null {
