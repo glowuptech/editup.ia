@@ -60,6 +60,8 @@ test('lote é atômico: falha na segunda operação não aplica a primeira', () 
   assert.equal(out.ok, false)
   assert.equal(out.failedAt, 1)
   assert.equal(out.state.clips.length, 0)
+  assert.deepEqual(out.state, base)
+  assert.equal(base.clips.length, 0, 'a falha não altera o snapshot original')
 })
 
 test('split divide vídeo e áudio vinculados mantendo o vínculo por par', () => {

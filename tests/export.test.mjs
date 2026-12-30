@@ -11,8 +11,20 @@ import {execFileSync} from 'node:child_process';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {renderStudioWithRemotion} from '../lib/editup/remotion-export.mjs';
+import {renderStudioWithRemotion,validateRenderedStreams} from '../lib/editup/remotion-export.mjs'
+;
 test('rejects non-renderable demo or gaps',()=>{assert.throws(()=>validateCutExport(createProject(true)));const p=createProject(false);p.clips=[{id:'x',track:'video',assetId:'src',start:10,length:30,sourceIn:0}];assert.throws(()=>validateCutExport(p));});
+
+test('render stream validation requires expected video format, frame rate, duration, and audible audio',()=>{
+  const project={width:320,height:240,fps:30,durationInFrames:60,tracks:[{id:'audio-track',hidden:false,muted:false}],clips:[{kind:'audio',trackId:'audio-track',start:0.25,duration:1.5}]}
+  const video={codec_type:'video',width:320,height:240,nb_frames:'60',avg_frame_rate:'30/1'}
+  const audio={codec_type:'audio',start_time:'0',duration:'2'}
+  assert.doesNotThrow(()=>validateRenderedStreams(project,[video,audio]))
+  assert.throws(()=>validateRenderedStreams(project,[{...video,avg_frame_rate:'24/1'},audio]),/taxa de quadros/)
+  assert.throws(()=>validateRenderedStreams(project,[video]),/áudio esperada/)
+  assert.throws(()=>validateRenderedStreams(project,[video,{...audio,duration:'1'}]),/duração do áudio/)
+  assert.throws(()=>validateRenderedStreams(project,[{...video,nb_frames:'59'},audio]),/duração planejada/)
+})
 test('bundled FFmpeg and FFprobe support the required codecs',async()=>{
   const tools=await checkMediaTools()
   assert.equal(tools.ffmpegPath,ffmpegPath)
