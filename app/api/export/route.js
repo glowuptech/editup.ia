@@ -1,5 +1,5 @@
 import {renderCuts} from '../../../lib/export.mjs'
-import {renderStudioWithRemotion} from '../../../lib/editup/remotion-export.mjs'
+import {renderStudioWithRemotion, renderStudioWithRemotionAndReview} from '../../../lib/editup/remotion-export.mjs'
 import {guardRequest, json} from '../../../lib/openai/route.mjs'
 
 export const runtime = 'nodejs'
@@ -13,15 +13,25 @@ export async function POST(request) {
     const length = Number(request.headers.get('content-length') || 0)
     if (length > max + 1_048_576) return json({error: 'Upload acima do limite local.'}, 413)
     const data = await request.formData()
-    const output = data.get('engine') === 'remotion'
-      ? await renderStudioWithRemotion(data)
-      : await (() => {
-          const project = JSON.parse(String(data.get('project') || 'null'))
-          const files = new Map()
-          for (const [key, value] of data.entries()) if (typeof value !== 'string') files.set(key, value)
-          return renderCuts(project, files)
-        })()
-    return new Response(new Uint8Array(output), {headers: {'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="editup-edicao.mp4"', 'Cache-Control': 'no-store'}})
+    let output
+    let visualReview
+    if (data.get('engine') === 'remotion') {
+      if (data.get('visualReview') === '1') {
+        const rendered = await renderStudioWithRemotionAndReview(data)
+        output = rendered.video
+        visualReview = rendered.visualReview
+      } else {
+        output = await renderStudioWithRemotion(data)
+      }
+    } else {
+      const project = JSON.parse(String(data.get('project') || 'null'))
+      const files = new Map()
+      for (const [key, value] of data.entries()) if (typeof value !== 'string') files.set(key, value)
+      output = await renderCuts(project, files)
+    }
+    const headers = {'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="editup-edicao.mp4"', 'Cache-Control': 'no-store'}
+    if (visualReview) headers['X-EditUp-Visual-Review'] = Buffer.from(JSON.stringify(visualReview)).toString('base64url')
+    return new Response(new Uint8Array(output), {headers})
   } catch (error) {
     const detail = String(error?.message ?? '')
     console.error('Export failure:', detail.split('\n')[0].slice(0, 240))

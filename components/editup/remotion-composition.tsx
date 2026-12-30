@@ -46,13 +46,15 @@ function CaptionMotion({clip, width, height, fps}: {clip: Clip; width: number; h
   const timedWords = Array.isArray(params.words) ? params.words as {w: string; s: number; e: number}[] : []
   const plainWords = String(params.text ?? clip.name).split(/\s+/).filter(Boolean)
   const words = timedWords.length ? timedWords.map(item => ({text: item.w, start: item.s, end: item.e})) : plainWords.map((text, index) => ({text, start: index / plainWords.length * Math.max(0.1, clip.duration - 0.3), end: clip.duration}))
-  const position = params.position === 'upper' ? '18%' : params.position === 'center' ? '50%' : typeof params.y === 'number' ? `${params.y * 100}%` : '82%'
+  const safePosition = ['upper','lower','left','right','center'].includes(String(params.position)) ? String(params.position) : typeof params.y === 'number' ? 'center' : 'lower'
+  const position = safePosition === 'upper' ? '18%' : safePosition === 'center' ? '50%' : safePosition === 'left' || safePosition === 'right' ? '50%' : typeof params.y === 'number' ? `${params.y * 100}%` : '82%'
+  const horizontal = safePosition === 'left' ? '22%' : safePosition === 'right' ? '78%' : '50%'
   const accent = typeof params.accent === 'string' ? params.accent : typeof params.highlight === 'string' ? params.highlight : '#ffd23f'
   const emphasis = Array.isArray(params.emphasis) ? params.emphasis.map(String) : []
   const style = typeof params.style === 'string' ? params.style : ''
   const fontSize = Math.max(18, typeof params.size === 'number' ? height * params.size : width * 0.045)
   return <AbsoluteFill style={{pointerEvents: 'none', alignItems: 'center', justifyContent: 'center'}}>
-    <div style={{position: 'absolute', left: '50%', top: position, transform: 'translate(-50%, -50%)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${fontSize * 0.22}px`, maxWidth: '90%', padding: style === 'clean-bar' ? '0.18em 0.38em' : 0, borderRadius: 8, backgroundColor: style === 'clean-bar' ? 'rgba(0,0,0,0.74)' : 'transparent', color: typeof params.color === 'string' ? params.color : '#ffffff', fontFamily: 'Geist, sans-serif', fontSize, fontWeight: 800, lineHeight: 1.15, textAlign: 'center', textShadow: '0 2px 12px rgba(0,0,0,0.75)'}}>
+    <div style={{position: 'absolute', left: horizontal, top: position, transform: 'translate(-50%, -50%)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${fontSize * 0.22}px`, maxWidth: safePosition === 'left' || safePosition === 'right' ? '38%' : '90%', padding: style === 'clean-bar' ? '0.18em 0.38em' : 0, borderRadius: 8, backgroundColor: style === 'clean-bar' ? 'rgba(0,0,0,0.74)' : 'transparent', color: typeof params.color === 'string' ? params.color : '#ffffff', fontFamily: 'Geist, sans-serif', fontSize, fontWeight: 800, lineHeight: 1.15, textAlign: 'center', textShadow: '0 2px 12px rgba(0,0,0,0.75)'}}>
       {words.map((word, index) => {
         const visible = time >= word.start
         const active = visible && time <= word.end
@@ -69,7 +71,11 @@ function GraphicMotion({clip, width, height, fps}: {clip: Clip; width: number; h
   const params = clip.params ?? {}
   const progress = Math.min(1, frame / Math.max(1, fps * 0.32))
   const opacity = Math.min(1, progress * 1.5)
-  const common = {position: 'absolute' as const, left: '50%', top: '50%', transform: `translate(-50%, -50%) scale(${0.92 + progress * 0.08})`, opacity, color: '#ffffff', fontFamily: 'Geist, sans-serif', textAlign: 'center' as const, pointerEvents: 'none' as const}
+  const requestedPosition = params.safePosition
+  const safePosition = ['upper','lower','left','right','center'].includes(String(requestedPosition)) ? String(requestedPosition) : ['lower-third','cta-banner'].includes(clip.templateId ?? '') ? 'lower' : 'center'
+  const left = safePosition === 'left' ? '24%' : safePosition === 'right' ? '76%' : '50%'
+  const top = safePosition === 'upper' ? '20%' : safePosition === 'lower' ? '80%' : '50%'
+  const common = {position: 'absolute' as const, left, top, transform: `translate(-50%, -50%) scale(${0.92 + progress * 0.08})`, opacity, color: '#ffffff', fontFamily: 'Geist, sans-serif', textAlign: 'center' as const, pointerEvents: 'none' as const}
   if (clip.templateId === 'stat-counter') {
     const value = typeof params.value === 'number' ? params.value : 0
     const decimals = typeof params.decimals === 'number' ? params.decimals : 0

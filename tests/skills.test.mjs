@@ -6,6 +6,7 @@ import path from 'node:path'
 
 process.env.EDITUP_DATA_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'editup-test-'))
 const reg = await import('../lib/skills/registry.mjs')
+const {skillGuidance} = await import('../lib/autoedit/skill-guidance.mjs')
 
 const files = [
   {path: 'demo-skill/SKILL.md', content: '---\nname: demo-skill\ndescription: >-\n  Faz uma demo\n  em duas linhas.\nmetadata:\n  version: 2.1.0\n---\n# Demo'},
@@ -20,7 +21,7 @@ test('bundled skills são listadas e ativas por padrão', async () => {
   assert.equal(video.enabled, true)
   assert.equal(video.source, 'bundled')
 
-  for (const name of ['storyboard', 'rea-video']) {
+  for (const name of ['storyboard', 'rea-video', 'video-content-analysis', 'visual-safe-zones', 'visual-edit-planning', 'rendered-video-review']) {
     const skill = skills.find(item => item.name === name)
     assert.ok(skill, `${name} deve ser descoberta`)
     assert.equal(skill.enabled, true)
@@ -28,6 +29,14 @@ test('bundled skills são listadas e ativas por padrão', async () => {
     assert.deepEqual(skill.scripts, [])
     assert.match((await reg.readSkill(name)).content, /# /)
   }
+})
+
+test('skills visuais são carregadas como instruções no pipeline especializado', async () => {
+  const guidance = await skillGuidance(['video-content-analysis','visual-safe-zones','visual-edit-planning','rendered-video-review'])
+  assert.match(guidance,/caixas delimitadoras normalizadas/)
+  assert.match(guidance,/zonas visuais de segurança/i)
+  assert.match(guidance,/Planejamento visual contextual/)
+  assert.match(guidance,/Revisão do vídeo renderizado/)
 })
 
 test('instala por arquivos, fica desativada e frontmatter é lido', async () => {
