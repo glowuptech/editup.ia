@@ -42,6 +42,35 @@ test('MP4 export keeps the first frame after a take splice and exact CFR duratio
   }finally{await rm(dir,{recursive:true,force:true})}
 })
 
+test('Remotion export applies timeline keyframes to the rendered video',{timeout:180000},async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'keyframe-render-'))
+  try{
+    const source=path.join(dir,'source.mp4')
+    execFileSync(ffmpegPath,['-v','error','-f','lavfi','-i','color=c=gray:s=320x240:r=30','-t','1','-c:v','libx264','-pix_fmt','yuv420p',source])
+    const project={
+      name:'Teste de keyframes',width:320,height:240,fps:30,durationInFrames:30,
+      clips:[{
+        id:'video',trackId:'video-track',name:'Vídeo com exposição animada',kind:'video',start:0,duration:1,offset:0,mediaId:'source',
+        props:makeProps(),keyframes:[
+          {id:'kf-start',prop:'exposure',t:0,value:0},
+          {id:'kf-end',prop:'exposure',t:0.5,value:100},
+        ],
+      }],
+      tracks:[{id:'video-track',kind:'video',hidden:false,muted:false,solo:false}],
+      media:[{id:'source',kind:'video',name:'source.mp4',hasAudio:false}],
+    }
+    const form=new FormData()
+    form.set('project',JSON.stringify(project))
+    form.set('source',new File([await readFile(source)],'source.mp4',{type:'video/mp4'}))
+    const output=path.join(dir,'out.mp4')
+    await (await import('node:fs/promises')).writeFile(output,await renderStudioWithRemotion(form))
+    const sample=seconds=>execFileSync(ffmpegPath,['-v','error','-ss',String(seconds),'-i',output,'-frames:v','1','-vf','scale=1:1,format=gray','-f','rawvideo','-'],{maxBuffer:1024})[0]
+    const before=sample(0.1)
+    const after=sample(0.8)
+    assert.ok(after>before+30,`expected the animated exposure to brighten the exported frame (before=${before}, after=${after})`)
+  }finally{await rm(dir,{recursive:true,force:true})}
+})
+
 test('Remotion export includes an explicitly selected text animation in the MP4',{timeout:180000},async()=>{
   const dir=await mkdtemp(path.join(tmpdir(),'text-effect-render-'))
   try{

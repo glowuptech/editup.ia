@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {orderVisualClips, resolveOverlayText} from '../lib/editup/render-model.mjs'
+import {orderVisualClips, resolveClipPropsAtTime, resolveOverlayText} from '../lib/editup/render-model.mjs'
 
 test('Remotion draws video first and subtitle/motion tracks above it', () => {
   const tracks = [
@@ -23,6 +23,20 @@ test('hidden visual tracks are excluded from the composition', () => {
     {id: 'motion-clip', trackId: 'motion', kind: 'motion', start: 0},
   ]
   assert.deepEqual(orderVisualClips(clips, tracks).map(clip => clip.id), ['picture'])
+})
+
+test('clip keyframes interpolate numeric properties at the same relative time as preview', () => {
+  const clip = {
+    start: 8,
+    props: {exposure: 0, speed: 1},
+    keyframes: [
+      {prop: 'exposure', t: 0, value: 0},
+      {prop: 'exposure', t: 2, value: 100},
+    ],
+  }
+  assert.equal(resolveClipPropsAtTime(clip, 0.5).exposure, 25)
+  assert.equal(resolveClipPropsAtTime(clip, 3).exposure, 100)
+  assert.equal(resolveClipPropsAtTime(clip, 0.5).speed, 1)
 })
 
 test('overlay text resolves current and legacy subtitle storage', () => {

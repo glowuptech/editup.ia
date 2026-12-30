@@ -5,7 +5,7 @@ import {AbsoluteFill, Audio, Img, Sequence, Video, staticFile, useCurrentFrame, 
 import type {Clip, Track} from '../../lib/editup/types'
 import {drawComposition} from '../../lib/composition/browser.mjs'
 import {linearVolume} from '../../lib/editup/media-audio.mjs'
-import {orderVisualClips, resolveOverlayText} from '../../lib/editup/render-model.mjs'
+import {orderVisualClips, resolveClipPropsAtTime, resolveOverlayText} from '../../lib/editup/render-model.mjs'
 import {isTextEffectId} from '../../lib/editup/text-effects.mjs'
 import {TextEffectComposition} from './text-effect-components'
 
@@ -111,28 +111,29 @@ function TextLayer({clip, width, height, fps}: {clip: Clip; width: number; heigh
 
 function VisualClip({clip, asset, hasSeparateAudio, audioMuted, width, height, fps, staticAssets}: {clip: Clip; asset?: RenderMedia; hasSeparateAudio: boolean; audioMuted: boolean; width: number; height: number; fps: number; staticAssets: boolean}) {
   const frame = useCurrentFrame()
+  const animatedClip = {...clip, props: resolveClipPropsAtTime(clip, frame / fps)}
   const transitionFrames = Math.max(1, Math.round(fps * 0.18))
   const enter = Math.min(1, frame / transitionFrames)
-  const opacity = clip.transitionIn === 'dip' || clip.transitionIn === 'flash' ? enter : clip.props.opacity / 100
   const translate = clip.transitionIn === 'whip' ? (1 - enter) * width * 0.12 : 0
   const src = asset ? sourceFor(asset, staticAssets) : undefined
-  return <AbsoluteFill style={{opacity, transform: `translateX(${translate}px)`, clipPath: `inset(${clip.props.cropT}% ${clip.props.cropR}% ${clip.props.cropB}% ${clip.props.cropL}%)`, filter: `brightness(${1 + clip.props.exposure / 100}) contrast(${1 + clip.props.contrast / 100}) saturate(${1 + clip.props.saturation / 100}) sepia(${Math.max(0, clip.props.temperature) / 200}) hue-rotate(${clip.props.tint * 0.5}deg)`}}>
-    {src && asset?.kind === 'image' && <Img src={src} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${clip.props.x}%, ${clip.props.y}%) scale(${clip.props.scale / 100}) rotate(${clip.props.rotation}deg)`}} />}
-    {src && asset?.kind === 'video' && <Video src={src} startFrom={Math.max(0, Math.round(clip.offset * fps))} playbackRate={Math.max(0.1, clip.props.speed)} muted={audioMuted || hasSeparateAudio} volume={linearVolume(clip.props.volume)} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${clip.props.x}%, ${clip.props.y}%) scale(${clip.props.scale / 100}) rotate(${clip.props.rotation}deg)`}} />}
-    {clip.code && <MotionLayer clip={clip} width={width} height={height} fps={fps} />}
+  return <AbsoluteFill style={{opacity: (clip.transitionIn === 'dip' || clip.transitionIn === 'flash' ? enter : 1) * animatedClip.props.opacity / 100, transform: `translateX(${translate}px)`, clipPath: `inset(${animatedClip.props.cropT}% ${animatedClip.props.cropR}% ${animatedClip.props.cropB}% ${animatedClip.props.cropL}%)`, filter: `brightness(${1 + animatedClip.props.exposure / 100}) contrast(${1 + animatedClip.props.contrast / 100}) saturate(${1 + animatedClip.props.saturation / 100}) sepia(${Math.max(0, animatedClip.props.temperature) / 200}) hue-rotate(${animatedClip.props.tint * 0.5}deg)`}}>
+    {src && asset?.kind === 'image' && <Img src={src} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${animatedClip.props.x}%, ${animatedClip.props.y}%) scale(${animatedClip.props.scale / 100}) rotate(${animatedClip.props.rotation}deg)`}} />}
+    {src && asset?.kind === 'video' && <Video src={src} startFrom={Math.max(0, Math.round(clip.offset * fps))} playbackRate={Math.max(0.1, animatedClip.props.speed)} muted={audioMuted || hasSeparateAudio} volume={linearVolume(animatedClip.props.volume)} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${animatedClip.props.x}%, ${animatedClip.props.y}%) scale(${animatedClip.props.scale / 100}) rotate(${animatedClip.props.rotation}deg)`}} />}
+    {clip.code && <MotionLayer clip={animatedClip} width={width} height={height} fps={fps} />}
     {!clip.code && isTextEffectId(clip.templateId) && <TextEffectComposition templateId={clip.templateId!} params={clip.params ?? {}} durationInFrames={Math.max(1, Math.round(clip.duration * fps))} />}
-    {!clip.code && !isTextEffectId(clip.templateId) && ['subtitle', 'motion'].includes(clip.kind) && <TextLayer clip={clip} width={width} height={height} fps={fps} />}
+    {!clip.code && !isTextEffectId(clip.templateId) && ['subtitle', 'motion'].includes(clip.kind) && <TextLayer clip={animatedClip} width={width} height={height} fps={fps} />}
   </AbsoluteFill>
 }
 
 function AudioClip({clip, asset, staticAssets, fps}: {clip: Clip; asset?: RenderMedia; staticAssets: boolean; fps: number}) {
   if (!asset) return null
   const frame = useCurrentFrame()
-  const fadeIn = clip.props.fadeIn > 0 ? Math.min(1, frame / Math.max(1, clip.props.fadeIn * fps)) : 1
+  const animatedClip = {...clip, props: resolveClipPropsAtTime(clip, frame / fps)}
+  const fadeIn = animatedClip.props.fadeIn > 0 ? Math.min(1, frame / Math.max(1, animatedClip.props.fadeIn * fps)) : 1
   const remaining = Math.round(clip.duration * fps) - frame
-  const fadeOut = clip.props.fadeOut > 0 ? Math.min(1, remaining / Math.max(1, clip.props.fadeOut * fps)) : 1
-  const volume = linearVolume(clip.props.volume) * Math.min(fadeIn, fadeOut)
-  return <Audio src={sourceFor(asset, staticAssets)} startFrom={Math.max(0, Math.round(clip.offset * fps))} playbackRate={Math.max(0.1, clip.props.speed)} volume={volume} />
+  const fadeOut = animatedClip.props.fadeOut > 0 ? Math.min(1, remaining / Math.max(1, animatedClip.props.fadeOut * fps)) : 1
+  const volume = linearVolume(animatedClip.props.volume) * Math.min(fadeIn, fadeOut)
+  return <Audio src={sourceFor(asset, staticAssets)} startFrom={Math.max(0, Math.round(clip.offset * fps))} playbackRate={Math.max(0.1, animatedClip.props.speed)} volume={volume} />
 }
 
 export function EditUpComposition({clips, tracks, media, width, height, staticAssets = false}: RemotionCompositionProps) {
