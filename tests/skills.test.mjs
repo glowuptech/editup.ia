@@ -13,12 +13,21 @@ const files = [
   {path: 'demo-skill/notes.md', content: 'notas'},
 ]
 
-test('bundled skill é listada e ativa por padrão', async () => {
+test('bundled skills são listadas e ativas por padrão', async () => {
   const skills = await reg.listSkills()
   const video = skills.find(s => s.name === 'video-editing')
   assert.ok(video)
   assert.equal(video.enabled, true)
   assert.equal(video.source, 'bundled')
+
+  for (const name of ['storyboard', 'rea-video']) {
+    const skill = skills.find(item => item.name === name)
+    assert.ok(skill, `${name} deve ser descoberta`)
+    assert.equal(skill.enabled, true)
+    assert.equal(skill.source, 'bundled')
+    assert.deepEqual(skill.scripts, [])
+    assert.match((await reg.readSkill(name)).content, /# /)
+  }
 })
 
 test('instala por arquivos, fica desativada e frontmatter é lido', async () => {
