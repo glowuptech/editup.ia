@@ -57,6 +57,15 @@ test('correções do render exigem evidência repetida e IDs ativos', () => {
   assert.deepEqual(report.fixes.map(fix=>({clipId:fix.clipId,safePosition:fix.safePosition})),[{clipId:'motion-1',safePosition:'upper'}])
 })
 
+test('um conflito forte com rosto no quadro final já reposiciona o texto automaticamente', () => {
+  const samples = [{id:'frame-1',at:1,overlays:[{id:'motion-1'}]}]
+  const report = resolveVisualReview(samples, {samples:[{sampleId:'frame-1',findings:[
+    {overlayId:'motion-1',category:'face_overlap',confidence:.91,description:'O texto cobre o rosto.',safePosition:'upper'},
+  ]}]})
+  assert.equal(report.status,'reviewed')
+  assert.deepEqual(report.fixes.map(fix=>({clipId:fix.clipId,safePosition:fix.safePosition})),[{clipId:'motion-1',safePosition:'upper'}])
+})
+
 test('revisão sem evidência nunca é marcada como concluída', () => {
   assert.equal(resolveVisualReview([], {samples:[]}).status, 'unavailable')
   const report = resolveVisualReview([{id:'frame-1',at:1,overlays:[]}], {samples:[]})
