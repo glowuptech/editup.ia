@@ -243,7 +243,7 @@ export function AutoEditDialog() {
                           onChange={(event) => {
                             const enabled = event.currentTarget.checked
                             setSelectedTextEffectIds((current) => enabled ? [...new Set([...current, effect.id])] : current.filter((id) => id !== effect.id))
-                            if (enabled) setTextEffectMode('selected')
+                            setTextEffectMode('selected')
                           }}
                           aria-label={`Selecionar animação ${effect.id} · ${effect.name}`}
                           className="mt-0.5 size-3.5 shrink-0 accent-primary"
