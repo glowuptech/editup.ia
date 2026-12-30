@@ -14,8 +14,18 @@ import {TextEffectPreview} from './text-effect-preview'
 import { useOpenAIStatus } from '@/lib/openai/use-openai-status'
 
 type StageState = 'pending' | 'running' | 'done' | 'error' | 'skipped'
-type Phase = 'config' | 'running' | 'done' | 'error'
+type Phase = 'config' | 'running' | 'review' | 'done' | 'error'
 interface Issue { severity: 'error' | 'warning' | 'info'; code: string; message: string }
+interface ProposalPlan {
+  summary: string
+  clips: Array<{id: string; assetId: string; from: number; to: number; role?: string; zoom?: number}>
+  graphics: Array<{id: string; template: string; assetId: string; at: number; duration: number; reason: string}>
+  textEffects: Array<{id: string; templateId: string; assetId: string; at: number; duration: number; reason?: string}>
+  captions: {enabled: boolean}
+  sfx: Array<{sound: string; at: number; reason?: string}>
+  notes: string[]
+}
+interface Proposal { plan: ProposalPlan; requestMore: () => Promise<ProposalPlan> }
 interface Outcome { runId: string; summary: string; issues: Issue[]; fixed: string[]; duration: number; notes: string[] }
 
 const STAGES = [
@@ -36,6 +46,15 @@ const LANGUAGES = [
 ]
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+
+function planTimelineTime(plan: ProposalPlan, assetId: string, sourceTime: number) {
+  let cursor = 0
+  for (const clip of plan.clips) {
+    if (clip.assetId === assetId && sourceTime >= clip.from && sourceTime <= clip.to) return cursor + sourceTime - clip.from
+    cursor += clip.to - clip.from
+  }
+  return null
+}
 
 function StageIcon({ state }: { state: StageState }) {
   if (state === 'running') return <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden />
@@ -72,6 +91,12 @@ export function AutoEditDialog() {
   const [stages, setStages] = useState<Record<string, { state: StageState; detail?: string }>>({})
   const [error, setError] = useState('')
   const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [proposal, setProposal] = useState<Proposal | null>(null)
+  const [requestingSuggestions, setRequestingSuggestions] = useState(false)
+  const [suggestionRounds, setSuggestionRounds] = useState(0)
+  const [suggestionError, setSuggestionError] = useState('')
+  const proposalRef = useRef<Proposal | null>(null)
+  const approvalResolver = useRef<((plan: ProposalPlan) => void) | null>(null)
   const controller = useRef<AbortController | null>(null)
   const hasTimeline = ed.clips.length > 0
   const selectedStyle = STYLE_LIST.find((s: { id: string }) => s.id === style)
@@ -101,6 +126,10 @@ export function AutoEditDialog() {
     controller.current = abort
     setPhase('running')
     setError('')
+    setSuggestionError('')
+    setSuggestionRounds(0)
+    setProposal(null)
+    proposalRef.current = null
     setStages({})
     try {
       const result = await runAutoEdit({
@@ -114,6 +143,23 @@ export function AutoEditDialog() {
         replace,
         signal: abort.signal,
         onStage: (id: string, state: StageState, detail?: string) => setStages((prev) => ({ ...prev, [id]: { state, detail: detail ?? prev[id]?.detail } })),
+        onPlan: (next: Proposal) => {
+          setProposal(next)
+          proposalRef.current = next
+          setPhase('review')
+          return new Promise<ProposalPlan>((resolve, reject) => {
+            const onAbort = () => {
+              approvalResolver.current = null
+              reject(new DOMException('A revisão foi cancelada.', 'AbortError'))
+            }
+            abort.signal.addEventListener('abort', onAbort, {once: true})
+            approvalResolver.current = (approved) => {
+              abort.signal.removeEventListener('abort', onAbort)
+              resolve(approved)
+            }
+            if (abort.signal.aborted) onAbort()
+          })
+        },
       })
       const notes: string[] = [...result.plan.notes]
       if (autoExport) {
@@ -145,6 +191,32 @@ export function AutoEditDialog() {
       setPhase('error')
       void openai.recheck()
     }
+  }
+
+  const askForMoreSuggestions = async () => {
+    const current = proposalRef.current
+    if (!current || requestingSuggestions || suggestionRounds >= 3) return
+    setRequestingSuggestions(true)
+    setSuggestionError('')
+    setSuggestionRounds(count => count + 1)
+    try {
+      const plan = await current.requestMore()
+      const updated = {...current, plan}
+      proposalRef.current = updated
+      setProposal(updated)
+    } catch (suggestionFailure) {
+      setSuggestionError(suggestionFailure instanceof Error ? suggestionFailure.message : 'Não foi possível gerar outra sugestão.')
+    } finally {
+      setRequestingSuggestions(false)
+    }
+  }
+
+  const approveProposal = () => {
+    const current = proposalRef.current
+    if (!current || !approvalResolver.current) return
+    setPhase('running')
+    approvalResolver.current(current.plan)
+    approvalResolver.current = null
   }
 
   const undo = () => {
@@ -181,6 +253,14 @@ export function AutoEditDialog() {
           <button type="button" onClick={() => controller.current?.abort()} className="ml-auto h-8 rounded-md border border-border px-3 text-[12px] hover:bg-accent">
             Cancelar análise
           </button>
+        ) : phase === 'review' ? (
+          <>
+            <button type="button" onClick={() => controller.current?.abort()} className="mr-auto h-8 rounded-md px-3 text-[12px] hover:bg-accent">Cancelar edição</button>
+            <button type="button" onClick={() => void askForMoreSuggestions()} disabled={requestingSuggestions || suggestionRounds >= 3} className="h-8 rounded-md border border-border px-3 text-[12px] hover:bg-accent disabled:opacity-50">
+              {requestingSuggestions ? 'Buscando alternativas…' : 'Mais sugestões'}
+            </button>
+            <button type="button" onClick={approveProposal} className="h-8 rounded-md bg-primary px-3 text-[12px] font-semibold text-primary-foreground hover:bg-primary/85">Aprovar e montar</button>
+          </>
         ) : phase === 'done' ? (
           <>
             <button type="button" onClick={undo} className="mr-auto flex h-8 items-center gap-1.5 rounded-md px-3 text-[12px] hover:bg-accent">
@@ -327,14 +407,14 @@ export function AutoEditDialog() {
             <fieldset className="flex flex-col gap-2">
               <legend className="text-[11px] font-medium text-muted-foreground">Transições</legend>
               <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
-                Nenhuma transição foi fornecida no código ainda. As opções selecionáveis aparecerão aqui quando os recursos forem adicionados.
+                As transições já disponíveis são selecionadas conforme o estilo e a análise dos cortes. A revisão visual mostrará em quais mudanças de cena cada transição foi planejada.
               </p>
             </fieldset>
 
             <fieldset className="flex flex-col gap-2">
               <legend className="text-[11px] font-medium text-muted-foreground">Gráficos, efeitos e referências de montagem</legend>
               <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
-                Nenhum recurso foi fornecido no código ainda. As opções selecionáveis aparecerão aqui quando os recursos forem adicionados.
+                O catálogo local já contém templates de legenda, lower third, títulos, dados e transições. Os itens efetivamente escolhidos aparecerão no plano por momento; o cadastro de efeitos em código que você enviará fica pendente.
               </p>
             </fieldset>
 
@@ -393,6 +473,48 @@ export function AutoEditDialog() {
               )
             })}
           </ol>
+        )}
+
+        {phase === 'review' && proposal && (
+          <div className="flex flex-col gap-3" aria-live="polite">
+            <div className="rounded-md border border-primary/40 bg-primary/10 p-3">
+              <p className="text-[13px] font-semibold">Plano visual para aprovação</p>
+              <p className="mt-1 text-[12px] text-muted-foreground">A montagem ainda não foi aplicada. Revise a sequência e os pontos de ênfase; você pode pedir até três alternativas.</p>
+              <p className="mt-2 text-[12px]">{proposal.plan.summary}</p>
+            </div>
+            <section aria-labelledby="proposal-sequence-heading">
+              <h3 id="proposal-sequence-heading" className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Sequência e reenquadramentos</h3>
+              <div className="flex gap-2 overflow-x-auto pb-2">
+                {proposal.plan.clips.map((clip, index) => (
+                  <article key={clip.id} className="min-w-36 flex-1 rounded-md border border-border bg-raised/40 p-2">
+                    <p className="truncate text-[11px] font-semibold">{index + 1}. {ed.media.find(media => media.id === clip.assetId)?.name ?? 'Mídia'}</p>
+                    <p className="mt-1 font-mono text-[10px] text-muted-foreground">{fmt(clip.from)}–{fmt(clip.to)}</p>
+                    {clip.zoom && <p className="mt-1 text-[10px] text-primary">Zoom {clip.zoom.toFixed(2)}×</p>}
+                    {clip.role && <p className="mt-1 text-[10px] text-muted-foreground">{clip.role}</p>}
+                  </article>
+                ))}
+              </div>
+            </section>
+            <section aria-labelledby="proposal-events-heading">
+              <h3 id="proposal-events-heading" className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Motions, animações e efeitos por momento</h3>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[...proposal.plan.graphics.map(item => ({id: item.id, name: item.template, assetId: item.assetId, at: item.at, reason: item.reason, kind: 'Motion'})),
+                  ...proposal.plan.textEffects.map(item => ({id: item.id, name: item.templateId, assetId: item.assetId, at: item.at, reason: item.reason ?? '', kind: 'Texto'})),
+                  ...proposal.plan.sfx.map((item, index) => ({id: `sfx-${index}-${item.sound}`, name: item.sound, assetId: '', at: item.at, reason: item.reason ?? '', kind: 'Som'}))]
+                  .sort((left, right) => left.at - right.at)
+                  .map(item => (
+                    <article key={item.id} className="rounded-md border border-border px-2.5 py-2">
+                      <div className="flex items-center justify-between gap-2"><span className="text-[11px] font-semibold">{item.name}</span><span className="font-mono text-[10px] text-muted-foreground">{fmt(item.assetId ? planTimelineTime(proposal.plan, item.assetId, item.at) ?? item.at : item.at)}</span></div>
+                      <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">{item.kind}{item.assetId ? ` · ${ed.media.find(media => media.id === item.assetId)?.name ?? 'Mídia'}` : ''}{item.reason ? ` · ${item.reason}` : ''}</p>
+                    </article>
+                  ))}
+                {!proposal.plan.graphics.length && !proposal.plan.textEffects.length && !proposal.plan.sfx.length && <p className="rounded-md border border-dashed border-border p-3 text-[11px] text-muted-foreground">Nenhum motion ou efeito foi sugerido para esta montagem.</p>}
+              </div>
+            </section>
+            <p className="text-[11px] text-muted-foreground">Legendas: {proposal.plan.captions.enabled ? 'incluídas onde há fala; palavras repetidas por motion são ocultadas para evitar duplicação.' : 'desativadas ou sem transcrição.'}</p>
+            {proposal.plan.notes.length > 0 && <ul className="flex flex-col gap-1 rounded-md border border-border bg-raised/40 p-2.5 text-[10px] leading-relaxed text-muted-foreground">{proposal.plan.notes.slice(0, 5).map((note, index) => <li key={`${index}-${note}`}>{note}</li>)}</ul>}
+            {suggestionError && <p role="alert" className="text-[11px] text-destructive">{suggestionError}</p>}
+          </div>
         )}
 
         {phase === 'done' && outcome && (

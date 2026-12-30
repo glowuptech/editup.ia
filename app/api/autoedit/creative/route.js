@@ -15,6 +15,8 @@ const inputSchema = z.object({
   features: z.record(z.string(), z.boolean()).default({}),
   textEffectMode: z.enum(['automatic', 'selected']).default('automatic'),
   textEffectIds: z.array(z.enum(TEXT_EFFECT_IDS)).max(TEXT_EFFECT_IDS.length).default([]),
+  variation: z.number().int().min(0).max(3).default(0),
+  previousSuggestions: z.string().max(5000).default(''),
   assets: z.array(z.object({
     id: z.string().min(1).max(80),
     name: z.string().max(200),
@@ -71,7 +73,8 @@ export async function POST(request) {
     const frameCandidates = input.visuals.filter(sample => input.plan.clips.some(clip => clip.id === sample.clipId && clip.assetId === sample.assetId))
     const clipById = new Map(input.plan.clips.map(clip => [clip.id, clip]))
     const content = [{type: 'input_text', text: JSON.stringify({
-      brief:input.brief, formatoJSON:z.toJSONSchema(outputSchema), style: input.style,
+      brief:input.brief, formatoJSON:z.toJSONSchema(outputSchema), style: input.style, variation: input.variation,
+      previousSuggestions: input.previousSuggestions,
       features: input.features,
       textEffectMode: input.textEffectMode,
       availableTextEffects: TEXT_EFFECTS.filter(effect => input.textEffectIds.includes(effect.id)).map(({id, name, description, duration, defaultParams}) => ({id, name, description, duration, defaultParams})),
@@ -88,7 +91,7 @@ export async function POST(request) {
     const result = await createResponse({
       key:requireServerKey(), model:input.model, signal:request.signal,
       extra:{text:{format:{type:'json_object'}}},
-      instructions: 'Responda em JSON conforme formatoJSON. Você é um editor profissional de vídeo. Use a transcrição e os quadros reais anexados, associados aos IDs e tempos descritos no contexto. Não suponha que um quadro represente trechos não amostrados. Escolha reenquadramento somente para clipes cujo conteúdo visual realmente se beneficie de um punch-in; preserve planos abertos, movimento amplo e enquadramentos já equilibrados. Retorne uma decisão para cada clipId amostrado, sem criar IDs. Escolha motion graphics apenas quando ajudarem a explicar ou enfatizar a fala; não invente fatos nem contexto visual ausente. Use somente IDs de candidatos e explique brevemente cada decisão. Para efeitos de texto, selecione apenas os IDs em availableTextEffects; o modo automatic permite escolher entre todos os IDs listados e o modo selected restringe às opções marcadas. Use frases contíguas e literais da transcrição, sem inventar palavras. Para cada efeito, escolha um clipId existente e at dentro de from/to, sincronizado com a frase; mantenha duration dentro do trecho. E002 recebe texto com * nas palavras destacadas; E003 recebe blocos de linha pequena e palavra-chave, podendo definir white; E007 recebe texto com [trechos destacados]. Se nenhum efeito couber naturalmente, retorne textEffects vazio. Nunca gere ou execute código de template. Selecione destaques literalmente presentes na fala. A legenda contém somente palavras faladas. Use português brasileiro.',
+      instructions: `Responda em JSON conforme formatoJSON. Você é um editor profissional de vídeo. Esta é a rodada alternativa ${input.variation}; quando for maior que zero, explore escolhas visuais diferentes das sugestões já disponíveis. Evite repetir os mesmos IDs ou reenquadramentos indicados em previousSuggestions quando houver outra alternativa válida, sem inventar fatos. Use a transcrição e os quadros reais anexados, associados aos IDs e tempos descritos no contexto. Não suponha que um quadro represente trechos não amostrados. Escolha reenquadramento somente para clipes cujo conteúdo visual realmente se beneficie de um punch-in; preserve planos abertos, movimento amplo e enquadramentos já equilibrados. Retorne uma decisão para cada clipId amostrado, sem criar IDs. Escolha motion graphics apenas quando ajudarem a explicar ou enfatizar a fala; não invente fatos nem contexto visual ausente. Use somente IDs de candidatos e explique brevemente cada decisão. Para efeitos de texto, selecione apenas os IDs em availableTextEffects; o modo automatic permite escolher entre todos os IDs listados e o modo selected restringe às opções marcadas. Use frases contíguas e literais da transcrição, sem inventar palavras. Para cada efeito, escolha um clipId existente e at dentro de from/to, sincronizado com a frase; mantenha duration dentro do trecho. E002 recebe texto com * nas palavras destacadas; E003 recebe blocos de linha pequena e palavra-chave, podendo definir white; E007 recebe texto com [trechos destacados]. Se nenhum efeito couber naturalmente, retorne textEffects vazio. Nunca gere ou execute código de template. Selecione destaques literalmente presentes na fala. A legenda contém somente palavras faladas. Use português brasileiro.`,
       input: [{role: 'user', content}],
       maxOutputTokens: 3200,
 
