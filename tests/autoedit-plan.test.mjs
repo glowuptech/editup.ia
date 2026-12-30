@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {applyOps, emptyProject, analyzeProject} from '../lib/engine/engine.mjs'
 import {buildPlan, parseNumber, timelineMap, toTimeline} from '../lib/autoedit/planner.mjs'
-import {applyPlan} from '../lib/autoedit/compose.mjs'
+import {applyPlan, captionChunks, overlayOps} from '../lib/autoedit/compose.mjs'
 import {validatePlan} from '../lib/autoedit/schema.mjs'
 
 const speak = (text, start, step = 0.32) => text.split(' ').map((w, i) => ({w, s: +(start + i * step).toFixed(2), e: +(start + i * step + step - 0.05).toFixed(2)}))
@@ -70,6 +70,32 @@ test('timelineMap converte tempo de origem para a timeline e ignora trechos cort
   assert.equal(toTimeline(map, 'x', 2), 1)
   assert.equal(toTimeline(map, 'x', 11), 3)
   assert.equal(toTimeline(map, 'x', 6), null)
+})
+
+test('legendas não repetem a frase exibida por um motion simultâneo', () => {
+  const plan = {
+    clips: [{id: 'clip-a', assetId: 'asset-a', from: 0, to: 5}],
+    captions: {enabled: true, maxWords: 5}, graphics: [],
+    textEffects: [{assetId: 'asset-a', at: 1, duration: 1, params: {text: 'Nós *crescemos'}}],
+  }
+  const transcript = [
+    {w: 'Nós', s: 1, e: 1.2}, {w: 'crescemos', s: 1.25, e: 1.7},
+    {w: 'muito', s: 2.2, e: 2.5}, {w: 'hoje', s: 2.55, e: 2.9},
+  ]
+  const chunks = captionChunks(plan, new Map([['asset-a', transcript]]), timelineMap(plan.clips))
+  const visibleWords = chunks.flat().map(word => word.w)
+  assert.deepEqual(visibleWords, ['muito', 'hoje'])
+})
+
+test('zoom automático altera somente o clipe de vídeo, não a faixa de áudio', () => {
+  const plan = {clips: [{id: 'clip-a', assetId: 'asset-a', from: 0, to: 4, zoom: 1.08}], audio: {normalize: false}}
+  const result = overlayOps(plan, {
+    mapping: [{planId: 'clip-a', picture: 'video-clip', audio: 'linked-audio', isAudioOnly: false}],
+    words: new Map(), templates: {},
+  })
+  const zoomOperation = result.ops.find(operation => operation.type === 'set_props' && operation.props.scale)
+  assert.deepEqual(zoomOperation.ids, ['video-clip'])
+  assert.equal(result.ops.some(operation => operation.ids?.includes('linked-audio')), false)
 })
 
 test('applyPlan monta a timeline, legendas, gráficos e sons em um único run', async () => {

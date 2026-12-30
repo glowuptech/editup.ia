@@ -218,7 +218,7 @@ export function CopilotPanel() {
   const [input, setInput] = useState('')
   const [attach, setAttach] = useState<string[]>([])
   const [engine, setEngine] = useState<EngineId>('external')
-  const [model, setModel] = useState<string>(ENGINES.external.models[0])
+  const model = ed.aiModel
   const [selectionOnly, setSelectionOnly] = useState(false)
   const [busy, setBusy] = useState(false)
   const [dragOver, setDragOver] = useState(false)
@@ -468,7 +468,7 @@ export function CopilotPanel() {
                           checked: engine === id && model === mname,
                           onSelect: () => {
                             setEngine(id)
-                            setModel(mname)
+                            ed.set({ aiModel: mname })
                           },
                         }))}
                       />

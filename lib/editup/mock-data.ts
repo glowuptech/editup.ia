@@ -125,24 +125,9 @@ export const DROPBOX_ITEMS: LibraryItem[] = [
   lv('x9', 'bruto_002.mp4', 388, IMG.city, 'd_brutos', '2,1 GB', { sync: 'cloud' }),
 ]
 
-export const MOTION_ITEMS: LibraryItem[] = [
-  { id: 'mo1', name: 'Lower third minimal', kind: 'motion', duration: 5, icon: 'PanelBottom', sample: 'Nome Sobrenome' },
-  { id: 'mo2', name: 'Título cinético', kind: 'motion', duration: 4, icon: 'Type', sample: 'TÍTULO' },
-  { id: 'mo3', name: 'Contador animado', kind: 'motion', duration: 3, icon: 'Hash', sample: '1.250' },
-  { id: 'mo4', name: 'Barra de progresso', kind: 'motion', duration: 6, icon: 'Loader', sample: '72%' },
-  { id: 'mo5', name: 'Ícone pulsante', kind: 'motion', duration: 2, icon: 'Heart', sample: '' },
-  { id: 'mo6', name: 'Botão de inscrição', kind: 'motion', duration: 4, icon: 'Bell', sample: 'Inscreva-se' },
-  { id: 'mo7', name: 'Gráfico de barras', kind: 'motion', duration: 5, icon: 'BarChart3', sample: '' },
-  { id: 'mo8', name: 'Callout seta', kind: 'motion', duration: 3, icon: 'MoveUpRight', sample: '' },
-]
+export const MOTION_ITEMS: LibraryItem[] = []
 
 export const TEXT_ITEMS: LibraryItem[] = [
-  { id: 't1', name: 'Título grande', kind: 'text', duration: 4, sample: 'Título', meta: 'Geist 800' },
-  { id: 't2', name: 'Legenda destaque', kind: 'text', duration: 3, sample: 'LEGENDA', meta: 'Contorno 3px' },
-  { id: 't3', name: 'Legenda karaokê', kind: 'text', duration: 3, sample: 'palavra por palavra', meta: 'Realce animado' },
-  { id: 't4', name: 'Assinatura', kind: 'text', duration: 5, sample: 'Marina Costa', meta: 'Lower third' },
-  { id: 't5', name: 'Citação', kind: 'text', duration: 6, sample: '“Uma boa edição é invisível.”', meta: 'Serifada' },
-  { id: 't6', name: 'Rótulo de produto', kind: 'text', duration: 4, sample: 'R$ 299', meta: 'Preço' },
   ...TEXT_EFFECTS.map((effect) => ({
     id: `text-${effect.id.toLowerCase()}`,
     name: `${effect.id} · ${effect.name}`,
@@ -155,54 +140,15 @@ export const TEXT_ITEMS: LibraryItem[] = [
   })),
 ]
 
-export const AUDIO_ITEMS: LibraryItem[] = [
-  { id: 'au1', name: 'Lo-fi ambient', kind: 'audio', duration: 184, meta: 'Trilha · 72 BPM' },
-  { id: 'au2', name: 'Corporate uplift', kind: 'audio', duration: 142, meta: 'Trilha · 118 BPM' },
-  { id: 'au3', name: 'Whoosh rápido', kind: 'audio', duration: 2, meta: 'SFX' },
-  { id: 'au4', name: 'Impacto grave', kind: 'audio', duration: 3, meta: 'SFX' },
-  { id: 'au5', name: 'Clique de interface', kind: 'audio', duration: 1, meta: 'SFX' },
-  { id: 'au6', name: 'Aplausos', kind: 'audio', duration: 6, meta: 'Ambiente' },
-  { id: 'au7', name: 'Pulso cinematográfico', kind: 'audio', duration: 96, meta: 'Trilha · 90 BPM' },
-]
+export const AUDIO_ITEMS: LibraryItem[] = []
 
-export const EFFECT_ITEMS: LibraryItem[] = [
-  { id: 'ef1', name: 'LUT Cinema Lavanda', kind: 'effect', duration: 10, icon: 'Palette', meta: 'Cor' },
-  { id: 'ef2', name: 'Zoom suave', kind: 'effect', duration: 3, icon: 'ZoomIn', meta: 'Movimento' },
-  { id: 'ef3', name: 'Desfoque de fundo', kind: 'effect', duration: 5, icon: 'Droplets', meta: 'Desfoque' },
-  { id: 'ef4', name: 'Granulação 16mm', kind: 'effect', duration: 10, icon: 'Grip', meta: 'Textura' },
-  { id: 'ef5', name: 'Vinheta', kind: 'effect', duration: 10, icon: 'Circle', meta: 'Luz' },
-  { id: 'ef6', name: 'Estabilizar', kind: 'effect', duration: 8, icon: 'Crosshair', meta: 'Correção' },
-  { id: 'ef7', name: 'Glitch RGB', kind: 'effect', duration: 1, icon: 'Zap', meta: 'Estilo' },
-  { id: 'ef8', name: 'Tremor de câmera', kind: 'effect', duration: 2, icon: 'Vibrate', meta: 'Movimento' },
-]
+export const EFFECT_ITEMS: LibraryItem[] = []
 
-export const TRANSITION_ITEMS: LibraryItem[] = [
-  { id: 'tr1', name: 'Dissolver', kind: 'transition', duration: 0.8, icon: 'Blend' },
-  { id: 'tr2', name: 'Corte suave', kind: 'transition', duration: 0.4, icon: 'Scissors' },
-  { id: 'tr3', name: 'Deslizar', kind: 'transition', duration: 0.6, icon: 'ArrowRightFromLine' },
-  { id: 'tr4', name: 'Zoom', kind: 'transition', duration: 0.6, icon: 'ZoomIn' },
-  { id: 'tr5', name: 'Fade para preto', kind: 'transition', duration: 1, icon: 'Moon' },
-  { id: 'tr6', name: 'Wipe radial', kind: 'transition', duration: 0.8, icon: 'Disc' },
-  { id: 'tr7', name: 'Whip pan', kind: 'transition', duration: 0.5, icon: 'MoveHorizontal' },
-  { id: 'tr8', name: 'Glitch', kind: 'transition', duration: 0.5, icon: 'Zap' },
-]
+export const TRANSITION_ITEMS: LibraryItem[] = []
 
-export const REFERENCE_ITEMS: LibraryItem[] = [
-  { id: 'rf1', name: 'Ritmo — Ali Abdaal', kind: 'reference', thumb: IMG.studio, meta: 'Cortes a cada 2,4 s', duration: 612 },
-  { id: 'rf2', name: 'Paleta — Aurora Café', kind: 'reference', thumb: IMG.desk, meta: 'Quente, grão suave' },
-  { id: 'rf3', name: 'Tipografia — campanha', kind: 'reference', thumb: IMG.product, meta: 'Sans geométrica' },
-  { id: 'rf4', name: 'Montagem cinemática', kind: 'reference', thumb: IMG.mountain, meta: 'Planos longos', duration: 96 },
-  { id: 'rf5', name: 'Ritmo — Reels de produto', kind: 'reference', thumb: IMG.city, meta: 'Cortes a cada 0,9 s', duration: 28 },
-]
+export const REFERENCE_ITEMS: LibraryItem[] = []
 
-export const TEMPLATE_ITEMS: LibraryItem[] = [
-  { id: 'tp1', name: 'Entrevista dinâmica', kind: 'template', thumb: IMG.studio, aspect: '16:9', duration: 60, meta: 'Legendas + lower third' },
-  { id: 'tp2', name: 'Reels de produto', kind: 'template', thumb: IMG.product, aspect: '9:16', duration: 15, meta: 'Cortes rápidos' },
-  { id: 'tp3', name: 'Depoimento cliente', kind: 'template', thumb: IMG.desk, aspect: '1:1', duration: 30, meta: 'Prova social' },
-  { id: 'tp4', name: 'Vlog cinemático', kind: 'template', thumb: IMG.mountain, aspect: '21:9', duration: 90, meta: 'Letterbox + LUT' },
-  { id: 'tp5', name: 'Anúncio retrato', kind: 'template', thumb: IMG.city, aspect: '4:5', duration: 20, meta: 'CTA final' },
-  { id: 'tp6', name: 'Tutorial passo a passo', kind: 'template', thumb: IMG.desk, aspect: '16:9', duration: 120, meta: 'Capítulos numerados' },
-]
+export const TEMPLATE_ITEMS: LibraryItem[] = []
 
 export const RECENT_PROJECTS = [
   { id: 'p1', name: 'Episódio 42 — IA na edição', ratio: '16:9', updated: 'agora', thumb: IMG.studio, duration: '00:50' },
