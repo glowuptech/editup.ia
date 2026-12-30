@@ -4,6 +4,9 @@ import {validateCutExport,renderCuts} from '../lib/export.mjs';
 import {checkMediaTools,ffmpegPath,ffprobePath} from '../lib/ffmpeg-tools.mjs';
 import {createProject,applyOperation} from '../lib/timeline.mjs';
 import {makeProps} from '../lib/engine/defaults.mjs';
+import {applyOps,emptyProject} from '../lib/engine/engine.mjs';
+import {applyCreativeDecisions} from '../lib/autoedit/creative.mjs';
+import {applyPlan} from '../lib/autoedit/compose.mjs';
 import {execFileSync} from 'node:child_process';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -97,6 +100,50 @@ test('Remotion export includes an explicitly selected text animation in the MP4'
     const frame=execFileSync(ffmpegPath,['-v','error','-ss','0.65','-i',output,'-frames:v','1','-vf','scale=320:240,format=gray','-f','rawvideo','-'],{maxBuffer:320*240})
     assert.equal(frame.length,320*240)
     assert.ok(frame.some(value=>value>180),'expected visible bright text on the black source frame')
+  }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('Auto Edit selected text effects survive planning, timeline assembly and final MP4 render',{timeout:180000},async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'autoedit-text-effect-render-'))
+  try{
+    const source=path.join(dir,'source.mp4')
+    execFileSync(ffmpegPath,['-v','error','-f','lavfi','-i','color=black:s=320x240:r=30','-t','1.5','-c:v','libx264','-pix_fmt','yuv420p',source])
+    const sourceWords=[
+      {w:'Hoje',s:0.15,e:0.29},{w:'vamos',s:0.34,e:0.48},
+      {w:'criar',s:0.53,e:0.67},{w:'ideias',s:0.72,e:0.86},
+    ]
+    const initialPlan={
+      clips:[{id:'source-clip',assetId:'source',from:0,to:1.5}],
+      graphics:[],textEffects:[],summary:'1 trecho',
+      captions:{enabled:false,style:'clean-bar',emphasis:[]},notes:[],sfx:[],
+      audio:{normalize:false,music:{enabled:false}},
+    }
+    const selected=['E002']
+    const plan=applyCreativeDecisions(initialPlan,{graphics:[],textEffects:[],captionStyle:'clean-bar',emphasis:[],rationale:''},sourceWords.map(word=>word.w),{
+      allowedTextEffectIds:selected,requiredTextEffectIds:selected,
+      wordsByAsset:new Map([['source',sourceWords]]),
+    })
+    assert.deepEqual(plan.textEffects.map(effect=>effect.templateId),selected,'selected template must be added to the Auto Edit plan')
+
+    let state={...emptyProject(),width:320,height:240,durationInFrames:45,media:[{id:'source',name:'source.mp4',kind:'video',duration:1.5,hasAudio:false}]}
+    const ed={getProject:()=>state,applyEngineOps(ops){const result=applyOps(state,ops);if(result.ok)state=result.state;return result}}
+    const assembled=applyPlan({plan,ed,runId:'autoedit-export-test',words:new Map([['source',sourceWords]]),templates:{}})
+    assert.equal(assembled.ok,true,assembled.error)
+    assert.equal(assembled.textEffects,1)
+    assert.ok(state.clips.some(clip=>clip.kind==='motion'&&clip.templateId==='E002'),'selected template must exist as a timeline motion clip')
+
+    const form=new FormData()
+    form.set('project',JSON.stringify({name:'Auto Edit',width:320,height:240,fps:30,durationInFrames:45,clips:state.clips,tracks:state.tracks,media:[{id:'source',kind:'video',name:'source.mp4',hasAudio:false}]}))
+    form.set('source',new File([await readFile(source)],'source.mp4',{type:'video/mp4'}))
+    const output=path.join(dir,'out.mp4')
+    await (await import('node:fs/promises')).writeFile(output,await renderStudioWithRemotion(form))
+    const brightPixelsAt=seconds=>{
+      const frame=execFileSync(ffmpegPath,['-v','error','-ss',String(seconds),'-i',output,'-frames:v','1','-vf','format=gray','-f','rawvideo','-'],{maxBuffer:320*240})
+      return frame.reduce((count,value)=>count+(value>180?1:0),0)
+    }
+    const early=brightPixelsAt(0.55)
+    const later=brightPixelsAt(0.95)
+    assert.ok(later>early+100,`expected Auto Edit animation to reveal more text over time (early=${early}, later=${later})`)
   }finally{await rm(dir,{recursive:true,force:true})}
 })
 
