@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {applyOps, emptyProject} from '../lib/engine/engine.mjs'
 import {findTextEffectPhrase, isTextEffectId, normalizeTextEffectParams, TEXT_EFFECT_IDS, TEXT_EFFECTS} from '../lib/editup/text-effects.mjs'
 import {buildPlan} from '../lib/autoedit/planner.mjs'
@@ -15,6 +16,12 @@ const words = [
   {w: 'vamos', s: 8.32, e: 8.6},
   {w: 'criar', s: 8.62, e: 8.9},
 ]
+
+test('Referências e Templates não incluem cards de demonstração', () => {
+  const source = readFileSync(new URL('../lib/editup/mock-data.ts', import.meta.url), 'utf8')
+  assert.match(source, /export const REFERENCE_ITEMS: LibraryItem\[\] = \[\]/)
+  assert.match(source, /export const TEMPLATE_ITEMS: LibraryItem\[\] = \[\]/)
+})
 
 test('catálogo registra só E002, E003 e E007 sem carregar código executável', () => {
   assert.deepEqual(TEXT_EFFECT_IDS, ['E002', 'E003', 'E007'])

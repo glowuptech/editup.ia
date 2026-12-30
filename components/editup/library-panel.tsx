@@ -545,7 +545,7 @@ function PresetGrid({ items, query, view, variant }: { items: LibraryItem[]; que
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-auto p-2">
-        {list.length === 0 && <p className="p-6 text-center text-[12px] text-muted-foreground">Nada encontrado.</p>}
+        {list.length === 0 && <p className="p-6 text-center text-[12px] text-muted-foreground">{q ? 'Nada encontrado.' : 'Nenhum item disponível nesta categoria.'}</p>}
         {variant === 'audio' || view === 'list' ? (
           <ul className="flex flex-col gap-px">
             {list.map((item) => {
