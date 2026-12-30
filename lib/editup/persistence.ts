@@ -25,7 +25,7 @@ async function request<T>(mode: IDBTransactionMode, op: (s: IDBObjectStore) => I
     return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction('projects', mode)
       const req = op(tx.objectStore('projects'))
-      req.onsuccess = () => resolve(req.result)
+      tx.oncomplete = () => resolve(req.result)
       req.onerror = () => reject(req.error)
       tx.onabort = () => reject(tx.error)
     })

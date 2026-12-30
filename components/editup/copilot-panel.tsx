@@ -219,6 +219,7 @@ export function CopilotPanel() {
   const [attach, setAttach] = useState<string[]>([])
   const [engine, setEngine] = useState<EngineId>('external')
   const [model, setModel] = useState<string>(ENGINES.external.models[0])
+  const [selectionOnly, setSelectionOnly] = useState(false)
   const [busy, setBusy] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
@@ -262,7 +263,7 @@ export function CopilotPanel() {
     }
     try {
       const outcome = await runAgent({
-        prompt, history, model, ed, runId, signal: controller.signal,
+        prompt, history, model, ed, runId, selection:selectionOnly ? [...ed.selection] : undefined, signal: controller.signal,
         onEvent: (event: { type: string; id?: string; name?: string; ok?: boolean; summary?: string }) => {
           if (event.type === 'tool_start') patch(m => ({ ...m, tools: [...(m.tools ?? []), { id: event.id!, name: event.name!, status: 'running', summary: '' }] }))
           if (event.type === 'tool_end') patch(m => ({ ...m, tools: (m.tools ?? []).map(t => t.id === event.id ? { ...t, status: event.ok ? 'ok' : 'error', summary: event.summary ?? '' } : t) }))
@@ -413,6 +414,10 @@ export function CopilotPanel() {
               ))}
             </ul>
           )}
+          {(ed.selection.length > 0 || selectionOnly) && <label className="flex items-center gap-2 px-3 pt-2 text-[11px]">
+            <input type="checkbox" checked={selectionOnly} onChange={e => setSelectionOnly(e.target.checked)} />
+            Ajustar somente os clipes selecionados ({ed.selection.length})
+          </label>}
           <textarea
             ref={area}
             rows={1}

@@ -1,0 +1,202 @@
+# Mapeamento de arquivos exportados
+
+Inventário determinístico do pacote (202 arquivos de código/dados além dos documentos). Caminhos preservam a estrutura original do repositório.
+
+- `app/api/agent/models/route.js` — API route, validação ou serviço HTTP.
+- `app/api/agent/step/route.js` — API route, validação ou serviço HTTP.
+- `app/api/agent/tool/route.js` — API route, validação ou serviço HTTP.
+- `app/api/autoedit/creative/route.js` — API route, validação ou serviço HTTP.
+- `app/api/autoedit/resources/route.js` — API route, validação ou serviço HTTP.
+- `app/api/autoedit/transcribe/route.js` — API route, validação ou serviço HTTP.
+- `app/api/copilot/route.js` — API route, validação ou serviço HTTP.
+- `app/api/editing-skills/route.js` — API route, validação ou serviço HTTP.
+- `app/api/export/route.js` — API route, validação ou serviço HTTP.
+- `app/api/media/route.js` — API route, validação ou serviço HTTP.
+- `app/api/motion-adapt/route.js` — API route, validação ou serviço HTTP.
+- `app/api/motion-plan/route.js` — API route, validação ou serviço HTTP.
+- `app/api/openai/health/route.js` — API route, validação ou serviço HTTP.
+- `app/api/openai/status/route.js` — API route, validação ou serviço HTTP.
+- `app/api/skills/route.js` — API route, validação ou serviço HTTP.
+- `app/globals.css` — Configuração/entrada relacionada à aplicação.
+- `app/layout.tsx` — Configuração/entrada relacionada à aplicação.
+- `app/page.tsx` — Configuração/entrada relacionada à aplicação.
+- `app/settings.css` — Configuração/entrada relacionada à aplicação.
+- `components/BrowserCredentials.jsx` — Interface e ligação com editor/timeline.
+- `components/CloudProjects.jsx` — Interface e ligação com editor/timeline.
+- `components/Copilot.jsx` — Interface e ligação com editor/timeline.
+- `components/Dropbox.jsx` — Interface e ligação com editor/timeline.
+- `components/EditingWorkflow.jsx` — Interface e ligação com editor/timeline.
+- `components/Editor.jsx` — Interface e ligação com editor/timeline.
+- `components/MontageWorkspace.jsx` — Interface e ligação com editor/timeline.
+- `components/MotionImporter.jsx` — Interface e ligação com editor/timeline.
+- `components/MotionOverlay.jsx` — Interface e ligação com editor/timeline.
+- `components/MotionWorkspace.jsx` — Interface e ligação com editor/timeline.
+- `components/Projects.jsx` — Interface e ligação com editor/timeline.
+- `components/ReferenceVideo.jsx` — Interface e ligação com editor/timeline.
+- `components/SceneMap.jsx` — Interface e ligação com editor/timeline.
+- `components/SettingsDialog.jsx` — Interface e ligação com editor/timeline.
+- `components/SignIn.jsx` — Interface e ligação com editor/timeline.
+- `components/StudioTabs.jsx` — Interface e ligação com editor/timeline.
+- `components/SubtitleImport.jsx` — Interface e ligação com editor/timeline.
+- `components/TimelineMedia.jsx` — Interface e ligação com editor/timeline.
+- `components/WorkspaceDivider.jsx` — Interface e ligação com editor/timeline.
+- `components/editup/app-shell.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/autoedit-dialog.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/code-view.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/copilot-panel.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/dialogs.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/inspector-controls.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/inspector-panel.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/library-panel.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/monitor-panel.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/openai-connection.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/remotion-composition.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/settings-dialog.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/text-effect-components.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/text-effect-preview.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/timeline-panel.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/top-bar.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/ui-kit.tsx` — Interface e ligação com editor/timeline.
+- `components/editup/waveform.tsx` — Interface e ligação com editor/timeline.
+- `components/ui/switch.tsx` — Interface e ligação com editor/timeline.
+- `components/ui/tooltip.tsx` — Interface e ligação com editor/timeline.
+- `components/usePreview.js` — Interface e ligação com editor/timeline.
+- `components/useWorkspaceLayout.js` — Interface e ligação com editor/timeline.
+- `lib/agent/client.mjs` — Agente, prompts, ferramentas e modelos.
+- `lib/agent/frames.mjs` — Agente, prompts, ferramentas e modelos.
+- `lib/agent/tools.mjs` — Agente, prompts, ferramentas e modelos.
+- `lib/assistant.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/audio-track.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/autoedit/analysis-core.mjs` — Análise, plano, composição e revisão AutoEdit.
+- `lib/autoedit/client.mjs` — Análise, plano, composição e revisão AutoEdit.
+- `lib/autoedit/compose.mjs` — Análise, plano, composição e revisão AutoEdit.
+- `lib/autoedit/creative.mjs` — Análise, plano, composição e revisão AutoEdit.
+- `lib/autoedit/planner.mjs` — Análise, plano, composição e revisão AutoEdit.
+- `lib/autoedit/review.mjs` — Análise, plano, composição e revisão AutoEdit.
+- `lib/autoedit/schema.mjs` — Análise, plano, composição e revisão AutoEdit.
+- `lib/autoedit/sfx-library.mjs` — Análise, plano, composição e revisão AutoEdit.
+- `lib/autoedit/styles.mjs` — Análise, plano, composição e revisão AutoEdit.
+- `lib/browser-integrations-client.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/cloud-media.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/cloud.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/composition/browser.mjs` — Sandbox e validação de composições.
+- `lib/composition/sandbox.mjs` — Sandbox e validação de composições.
+- `lib/composition/shared.mjs` — Sandbox e validação de composições.
+- `lib/composition/validate.mjs` — Sandbox e validação de composições.
+- `lib/copilot.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/dropbox-download.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/dropbox.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/editing-skills.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/editup/export.ts` — Estado/editor, Remotion, áudio, persistência e tipos.
+- `lib/editup/legacy-bridge-core.mjs` — Estado/editor, Remotion, áudio, persistência e tipos.
+- `lib/editup/legacy-bridge.ts` — Estado/editor, Remotion, áudio, persistência e tipos.
+- `lib/editup/media-audio.mjs` — Estado/editor, Remotion, áudio, persistência e tipos.
+- `lib/editup/mock-data.ts` — Estado/editor, Remotion, áudio, persistência e tipos.
+- `lib/editup/persistence.ts` — Estado/editor, Remotion, áudio, persistência e tipos.
+- `lib/editup/remotion-export.mjs` — Estado/editor, Remotion, áudio, persistência e tipos.
+- `lib/editup/render-model.mjs` — Estado/editor, Remotion, áudio, persistência e tipos.
+- `lib/editup/store.tsx` — Estado/editor, Remotion, áudio, persistência e tipos.
+- `lib/editup/text-effects.mjs` — Estado/editor, Remotion, áudio, persistência e tipos.
+- `lib/editup/types.ts` — Estado/editor, Remotion, áudio, persistência e tipos.
+- `lib/engine/defaults.mjs` — Motor de operações/validação da timeline.
+- `lib/engine/engine.mjs` — Motor de operações/validação da timeline.
+- `lib/export.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/ffmpeg-silence.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/ffmpeg-tools.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/integrations.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/media.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/montage-analysis.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/motion-ass.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/motion-plan.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/openai/client.mjs` — Cliente, autenticação de chave, rate limits e erros OpenAI.
+- `lib/openai/errors.mjs` — Cliente, autenticação de chave, rate limits e erros OpenAI.
+- `lib/openai/health.mjs` — Cliente, autenticação de chave, rate limits e erros OpenAI.
+- `lib/openai/key.mjs` — Cliente, autenticação de chave, rate limits e erros OpenAI.
+- `lib/openai/responses.mjs` — Cliente, autenticação de chave, rate limits e erros OpenAI.
+- `lib/openai/route.mjs` — Cliente, autenticação de chave, rate limits e erros OpenAI.
+- `lib/openai/use-openai-status.ts` — Cliente, autenticação de chave, rate limits e erros OpenAI.
+- `lib/projects.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/reference-video.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/reframe.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/run-editing-skill.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/scene-map.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/skills/registry.mjs` — Registro, instalação, leitura e execução de skills.
+- `lib/snapshot.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/speech-audio.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/speech-edit.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/subtitles.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/templates.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/templates/registry.mjs` — Registro e loader de templates.
+- `lib/timeline.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/utils.ts` — Dependência interna alcançada por imports da pipeline/editor.
+- `lib/workspace-layout.mjs` — Dependência interna alcançada por imports da pipeline/editor.
+- `next.config.mjs` — Configuração/entrada relacionada à aplicação.
+- `package-lock.json` — Dependências declaradas/lockadas.
+- `package.json` — Dependências declaradas/lockadas.
+- `public/sfx/click.wav` — Recurso de áudio usado pelo AutoEdit.
+- `public/sfx/ding.wav` — Recurso de áudio usado pelo AutoEdit.
+- `public/sfx/impact.wav` — Recurso de áudio usado pelo AutoEdit.
+- `public/sfx/music-bed-calm.wav` — Recurso de áudio usado pelo AutoEdit.
+- `public/sfx/music-bed-cinema.wav` — Recurso de áudio usado pelo AutoEdit.
+- `public/sfx/music-bed-pulse.wav` — Recurso de áudio usado pelo AutoEdit.
+- `public/sfx/pop.wav` — Recurso de áudio usado pelo AutoEdit.
+- `public/sfx/riser.wav` — Recurso de áudio usado pelo AutoEdit.
+- `public/sfx/swipe.wav` — Recurso de áudio usado pelo AutoEdit.
+- `public/sfx/whoosh-fast.wav` — Recurso de áudio usado pelo AutoEdit.
+- `public/sfx/whoosh-soft.wav` — Recurso de áudio usado pelo AutoEdit.
+- `remotion/entry.tsx` — Entrada de composição Remotion.
+- `skills/rea-video/SKILL.md` — Instrução versionada de skill.
+- `skills/storyboard/SKILL.md` — Instrução versionada de skill.
+- `skills/video-editing/SKILL.md` — Instrução versionada de skill.
+- `templates/bar-chart/composition.js` — Código e metadados de composição.
+- `templates/bar-chart/template.json` — Código e metadados de composição.
+- `templates/callout/composition.js` — Código e metadados de composição.
+- `templates/callout/template.json` — Código e metadados de composição.
+- `templates/caption/composition.js` — Código e metadados de composição.
+- `templates/caption/template.json` — Código e metadados de composição.
+- `templates/comparison/composition.js` — Código e metadados de composição.
+- `templates/comparison/template.json` — Código e metadados de composição.
+- `templates/cta-banner/composition.js` — Código e metadados de composição.
+- `templates/cta-banner/template.json` — Código e metadados de composição.
+- `templates/highlight-ring/composition.js` — Código e metadados de composição.
+- `templates/highlight-ring/template.json` — Código e metadados de composição.
+- `templates/kinetic-caption/composition.js` — Código e metadados de composição.
+- `templates/kinetic-caption/template.json` — Código e metadados de composição.
+- `templates/list-card/composition.js` — Código e metadados de composição.
+- `templates/list-card/template.json` — Código e metadados de composição.
+- `templates/lower-third/composition.js` — Código e metadados de composição.
+- `templates/lower-third/template.json` — Código e metadados de composição.
+- `templates/particle-burst/composition.js` — Código e metadados de composição.
+- `templates/particle-burst/template.json` — Código e metadados de composição.
+- `templates/progress-bar/composition.js` — Código e metadados de composição.
+- `templates/progress-bar/template.json` — Código e metadados de composição.
+- `templates/stat-counter/composition.js` — Código e metadados de composição.
+- `templates/stat-counter/template.json` — Código e metadados de composição.
+- `templates/title-card/composition.js` — Código e metadados de composição.
+- `templates/title-card/template.json` — Código e metadados de composição.
+- `templates/transition-dip/composition.js` — Código e metadados de composição.
+- `templates/transition-dip/template.json` — Código e metadados de composição.
+- `templates/transition-flash/composition.js` — Código e metadados de composição.
+- `templates/transition-flash/template.json` — Código e metadados de composição.
+- `templates/transition-whip/composition.js` — Código e metadados de composição.
+- `templates/transition-whip/template.json` — Código e metadados de composição.
+- `tests/assistant.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/autoedit-plan.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/autoedit-visual-samples.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/composition.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/copilot.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/creative-plan.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/editing-workflow.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/editup-media-audio.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/engine.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/export.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/motion-adapt.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/openai-helpers.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/reframe.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/render-model.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/scene-map.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/skills.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/subtitles.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/text-effects.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/timeline.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.
+- `tests/tracks.test.mjs` — Teste automatizado relacionado a vídeo/IA/timeline.

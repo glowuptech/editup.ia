@@ -1,4 +1,5 @@
-import {generateText, Output} from 'ai'
+import {createResponse} from '../../../../lib/openai/responses.mjs'
+import {requireServerKey} from '../../../../lib/openai/key.mjs'
 import {z} from 'zod'
 import {CAPTION_STYLES} from '../../../../lib/autoedit/schema.mjs'
 import {TEXT_EFFECTS, TEXT_EFFECT_IDS} from '../../../../lib/editup/text-effects.mjs'
@@ -8,6 +9,8 @@ export const runtime = 'nodejs'
 export const maxDuration = 60
 
 const inputSchema = z.object({
+  brief: z.string().max(2000).default(''),
+  model: z.string().regex(/^[a-zA-Z0-9._:-]{2,60}$/).optional(),
   style: z.string().min(1).max(40),
   features: z.record(z.string(), z.boolean()).default({}),
   textEffectMode: z.enum(['automatic', 'selected']).default('automatic'),
@@ -67,8 +70,8 @@ export async function POST(request) {
     const transcript = input.assets.map(asset => `${asset.name}\n${asset.words.map(word => `[${word.s.toFixed(2)}–${word.e.toFixed(2)}] ${word.w}`).join(' ')}`).join('\n\n')
     const frameCandidates = input.visuals.filter(sample => input.plan.clips.some(clip => clip.id === sample.clipId && clip.assetId === sample.assetId))
     const clipById = new Map(input.plan.clips.map(clip => [clip.id, clip]))
-    const content = [{type: 'text', text: JSON.stringify({
-      style: input.style,
+    const content = [{type: 'input_text', text: JSON.stringify({
+      brief:input.brief, formatoJSON:z.toJSONSchema(outputSchema), style: input.style,
       features: input.features,
       textEffectMode: input.textEffectMode,
       availableTextEffects: TEXT_EFFECTS.filter(effect => input.textEffectIds.includes(effect.id)).map(({id, name, description, duration, defaultParams}) => ({id, name, description, duration, defaultParams})),
@@ -80,17 +83,17 @@ export async function POST(request) {
       currentCaptionStyle: input.plan.captions.style,
     })}]
     for (const sample of frameCandidates) {
-      const encoded = sample.image.slice('data:image/jpeg;base64,'.length)
-      content.push({type: 'file', data: Buffer.from(encoded, 'base64'), mediaType: 'image/jpeg'})
+      content.push({type:'input_image', image_url:sample.image, detail:'low'})
     }
-    const {output} = await generateText({
-      model: 'openai/gpt-6.3-astra',
-      output: Output.object({name: 'EditUpCreativeDirection', schema: outputSchema}),
-      system: 'Você é um editor profissional de vídeo. Use a transcrição e os quadros reais anexados, associados aos IDs e tempos descritos no contexto. Não suponha que um quadro represente trechos não amostrados. Escolha reenquadramento somente para clipes cujo conteúdo visual realmente se beneficie de um punch-in; preserve planos abertos, movimento amplo e enquadramentos já equilibrados. Retorne uma decisão para cada clipId amostrado, sem criar IDs. Escolha motion graphics apenas quando ajudarem a explicar ou enfatizar a fala; não invente fatos nem contexto visual ausente. Use somente IDs de candidatos e explique brevemente cada decisão. Para efeitos de texto, selecione apenas os IDs em availableTextEffects; o modo automatic permite escolher entre todos os IDs listados e o modo selected restringe às opções marcadas. Use frases contíguas e literais da transcrição, sem inventar palavras. Para cada efeito, escolha um clipId existente e at dentro de from/to, sincronizado com a frase; mantenha duration dentro do trecho. E002 recebe texto com * nas palavras destacadas; E003 recebe blocos de linha pequena e palavra-chave, podendo definir white; E007 recebe texto com [trechos destacados]. Se nenhum efeito couber naturalmente, retorne textEffects vazio. Nunca gere ou execute código de template. Selecione destaques literalmente presentes na fala. A legenda contém somente palavras faladas. Use português brasileiro.',
-      messages: [{role: 'user', content}],
+    const result = await createResponse({
+      key:requireServerKey(), model:input.model, signal:request.signal,
+      extra:{text:{format:{type:'json_object'}}},
+      instructions: 'Responda em JSON conforme formatoJSON. Você é um editor profissional de vídeo. Use a transcrição e os quadros reais anexados, associados aos IDs e tempos descritos no contexto. Não suponha que um quadro represente trechos não amostrados. Escolha reenquadramento somente para clipes cujo conteúdo visual realmente se beneficie de um punch-in; preserve planos abertos, movimento amplo e enquadramentos já equilibrados. Retorne uma decisão para cada clipId amostrado, sem criar IDs. Escolha motion graphics apenas quando ajudarem a explicar ou enfatizar a fala; não invente fatos nem contexto visual ausente. Use somente IDs de candidatos e explique brevemente cada decisão. Para efeitos de texto, selecione apenas os IDs em availableTextEffects; o modo automatic permite escolher entre todos os IDs listados e o modo selected restringe às opções marcadas. Use frases contíguas e literais da transcrição, sem inventar palavras. Para cada efeito, escolha um clipId existente e at dentro de from/to, sincronizado com a frase; mantenha duration dentro do trecho. E002 recebe texto com * nas palavras destacadas; E003 recebe blocos de linha pequena e palavra-chave, podendo definir white; E007 recebe texto com [trechos destacados]. Se nenhum efeito couber naturalmente, retorne textEffects vazio. Nunca gere ou execute código de template. Selecione destaques literalmente presentes na fala. A legenda contém somente palavras faladas. Use português brasileiro.',
+      input: [{role: 'user', content}],
       maxOutputTokens: 3200,
-      abortSignal: request.signal,
+
     })
+    const output = outputSchema.parse(JSON.parse(result.text))
     const candidateIds = new Set(input.plan.graphics.map(graphic => graphic.id))
     const candidateClipIds = new Set(frameCandidates.map(sample => sample.clipId))
     const selectedClipIds = new Set(input.plan.clips.map(clip => clip.id))
