@@ -115,10 +115,17 @@ function VisualClip({clip, asset, hasSeparateAudio, audioMuted, width, height, f
   const transitionFrames = Math.max(1, Math.round(fps * 0.18))
   const enter = Math.min(1, frame / transitionFrames)
   const translate = clip.transitionIn === 'whip' ? (1 - enter) * width * 0.12 : 0
+  const temperature = animatedClip.props.temperature || 0
+  const filterId = 'temperature-' + clip.id.replace(/[^a-zA-Z0-9_-]/g, '_')
+  const balance = temperature < 0 ? `url(#${filterId})` : ''
   const src = asset ? sourceFor(asset, staticAssets) : undefined
-  return <AbsoluteFill style={{opacity: (clip.transitionIn === 'dip' || clip.transitionIn === 'flash' ? enter : 1) * animatedClip.props.opacity / 100, transform: `translateX(${translate}px)`, clipPath: `inset(${animatedClip.props.cropT}% ${animatedClip.props.cropR}% ${animatedClip.props.cropB}% ${animatedClip.props.cropL}%)`, filter: `brightness(${1 + animatedClip.props.exposure / 100}) contrast(${1 + animatedClip.props.contrast / 100}) saturate(${1 + animatedClip.props.saturation / 100}) sepia(${Math.max(0, animatedClip.props.temperature) / 200}) hue-rotate(${animatedClip.props.tint * 0.5}deg)`}}>
-    {src && asset?.kind === 'image' && <Img src={src} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${animatedClip.props.x}%, ${animatedClip.props.y}%) scale(${animatedClip.props.scale / 100}) rotate(${animatedClip.props.rotation}deg)`}} />}
+  return <AbsoluteFill style={{opacity: (clip.transitionIn === 'dip' ? enter : 1) * animatedClip.props.opacity / 100, transform: `translateX(${translate}px) scale(${clip.transitionIn === 'zoom' ? 1 + 0.12 * (1 - enter) : 1})`, clipPath: `inset(${animatedClip.props.cropT}% ${animatedClip.props.cropR}% ${animatedClip.props.cropB}% ${animatedClip.props.cropL}%)`, filter: `${balance} brightness(${1 + animatedClip.props.exposure / 100}) contrast(${1 + animatedClip.props.contrast / 100}) saturate(${1 + animatedClip.props.saturation / 100}) sepia(${Math.max(0, animatedClip.props.temperature) / 200}) hue-rotate(${animatedClip.props.tint * 0.5}deg)`}}>
+    {temperature < 0 && <svg width="0" height="0" aria-hidden><filter id={filterId} colorInterpolationFilters="sRGB">
+      <feComponentTransfer><feFuncR type="linear" slope={1 + temperature / 250} /><feFuncB type="linear" slope={1 - temperature / 250} /></feComponentTransfer>
+    </filter></svg>}
+    {src && asset?.kind === 'image'  && <Img src={src} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${animatedClip.props.x}%, ${animatedClip.props.y}%) scale(${animatedClip.props.scale / 100}) rotate(${animatedClip.props.rotation}deg)`}} />}
     {src && asset?.kind === 'video' && <Video src={src} startFrom={Math.max(0, Math.round(clip.offset * fps))} playbackRate={Math.max(0.1, animatedClip.props.speed)} muted={audioMuted || hasSeparateAudio} volume={linearVolume(animatedClip.props.volume)} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${animatedClip.props.x}%, ${animatedClip.props.y}%) scale(${animatedClip.props.scale / 100}) rotate(${animatedClip.props.rotation}deg)`}} />}
+    {clip.transitionIn === 'flash' && enter < 1 && <AbsoluteFill style={{backgroundColor:'white', opacity:0.75 * (1 - enter)}} />}
     {clip.code && <MotionLayer clip={animatedClip} width={width} height={height} fps={fps} />}
     {!clip.code && isTextEffectId(clip.templateId) && <TextEffectComposition templateId={clip.templateId!} params={clip.params ?? {}} durationInFrames={Math.max(1, Math.round(clip.duration * fps))} />}
     {!clip.code && !isTextEffectId(clip.templateId) && ['subtitle', 'motion'].includes(clip.kind) && <TextLayer clip={animatedClip} width={width} height={height} fps={fps} />}

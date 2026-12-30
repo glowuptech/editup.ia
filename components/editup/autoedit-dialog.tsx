@@ -25,6 +25,7 @@ const STAGES = [
   { id: 'montagem', label: 'Montar a sequência na timeline' },
   { id: 'motion', label: 'Aplicar legendas, motion graphics e sons' },
   { id: 'revisao', label: 'Revisar e corrigir a edição' },
+  { id: 'exportacao', label: 'Exportar MP4' },
 ] as const
 
 const LANGUAGES = [
@@ -62,6 +63,10 @@ export function AutoEditDialog() {
     return Object.fromEntries(sharedKeys.map(key => [key, defaults[key] ?? '#FF8AC8']))
   })
   const resolvedTextEffectParams = Object.fromEntries(TEXT_EFFECTS.map(effect => [effect.id, normalizeTextEffectParams(effect.id, {...textEffectParams[effect.id], ...globalTextStyle})!]))
+  const [brief, setBrief] = useState('')
+  const [model, setModel] = useState('')
+  const [target, setTarget] = useState('')
+  const [autoExport, setAutoExport] = useState(true)
   const [language, setLanguage] = useState('auto')
   const [replace, setReplace] = useState(true)
   const [stages, setStages] = useState<Record<string, { state: StageState; detail?: string }>>({})
@@ -99,7 +104,7 @@ export function AutoEditDialog() {
     setStages({})
     try {
       const result = await runAutoEdit({
-        ed,
+        ed, brief, model: model.trim() || openai.status?.model || undefined, target: target ? Number(target) : null,
         style,
         features,
         textEffectMode,
@@ -110,13 +115,25 @@ export function AutoEditDialog() {
         signal: abort.signal,
         onStage: (id: string, state: StageState, detail?: string) => setStages((prev) => ({ ...prev, [id]: { state, detail: detail ?? prev[id]?.detail } })),
       })
+      const notes: string[] = [...result.plan.notes]
+      if (autoExport) {
+        setStages(prev => ({...prev, exportacao:{state:'running',detail:'Renderizando MP4'}}))
+        try {
+          await ed.exportCurrent(abort.signal, result.plan.audio.normalize ? result.plan.audio.targetLufs : undefined)
+          setStages(prev => ({...prev, exportacao:{state:'done'}}))
+          notes.push('MP4 exportado.')
+        } catch (error) {
+          setStages(prev => ({...prev, exportacao:{state:'error'}}))
+          notes.push('Montagem mantida na timeline. Exportação interrompida: ' + (error instanceof Error ? error.message : 'erro ao renderizar'))
+        }
+      }
       setOutcome({
         runId: result.runId,
         summary: result.plan.summary,
         issues: result.review.issues,
         fixed: result.review.fixed,
         duration: result.review.duration,
-        notes: result.plan.notes ?? [],
+        notes,
       })
       setPhase('done')
     } catch (e) {
@@ -140,7 +157,7 @@ export function AutoEditDialog() {
   return (
     <Modal
       title="AutoEdit com IA"
-      description="Corta, legenda, anima e sonoriza a sequência a partir da fala."
+      description="Analisa os takes, monta a sequência e exporta o vídeo."
       icon={Wand2}
       onClose={close}
       className="max-w-xl"
@@ -186,6 +203,16 @@ export function AutoEditDialog() {
       <div className="flex flex-col gap-4 p-4">
         {phase === 'config' && (
           <>
+            <label className="grid gap-1 text-sm">Orientação da edição
+              <textarea className="rounded border bg-background p-2" value={brief} maxLength={2000} onChange={e => setBrief(e.target.value)} placeholder="Abra pelo resultado e depois mostre como foi feito." />
+            </label>
+            <label className="grid gap-1 text-sm">Modelo OpenAI para montagem e direção visual
+              <input className="rounded border bg-background p-2" value={model} onChange={e => setModel(e.target.value)} placeholder={openai.status?.model || 'Modelo configurado no servidor'} maxLength={60} />
+            </label>
+            <label className="grid gap-1 text-sm">Duração máxima em segundos (opcional)
+              <input type="number" min={1} max={36000} className="rounded border bg-background p-2" value={target} onChange={e => setTarget(e.target.value)} />
+            </label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoExport} onChange={e => setAutoExport(e.target.checked)} />Exportar MP4 após a revisão</label>
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-[11px] font-medium text-muted-foreground">Estilo da edição</legend>
               <div className="grid grid-cols-2 gap-2">

@@ -182,6 +182,8 @@ interface EditorApi extends UIState {
   save: () => Promise<void>
   setAspect: (id: AspectId) => void
   /** Estado completo do projeto lido de refs: sempre atual, mesmo entre chamadas sequenciais do agente. */
+  saveAutoEditVersion: () => Promise<void>
+  exportCurrent: (signal?: AbortSignal, targetLufs?: number) => Promise<void>
   getProject: () => EngineProject
   /** Único caminho de escrita da IA: mesmas operações e mesmo motor da interface manual. */
   applyEngineOps: (ops: unknown[], meta: { runId: string; label?: string }) => EngineResult
@@ -635,7 +637,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
       const kind = file.type.startsWith('audio/') ? 'audio' : file.type.startsWith('image/') ? 'image' : 'video'
       const url = URL.createObjectURL(file)
       let duration = 5
-      let hasAudio = kind === 'video' ? (await hasAudioTrack(file).catch(() => undefined)) ?? true : false
+      const hasAudio = kind === 'video' ? (await hasAudioTrack(file).catch(() => undefined)) ?? true : kind === 'audio'
       if (kind !== 'image') {
         try {
           duration = await new Promise<number>((resolve, reject) => {
@@ -797,6 +799,18 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     resolveBatch,
     save,
     setAspect,
+    saveAutoEditVersion: async () => {
+      await saveStudio({id:uid('version'), name:uiRef.current.projectName + ' · antes do AutoEdit',
+        date:Date.now(), aspect:uiRef.current.aspect, clips:clipsRef.current, tracks:tracksRef.current,
+        markers:markersRef.current, media:mediaRef.current.map(({url,...asset}) => asset)})
+    },
+    exportCurrent: async (signal, targetLufs) => {
+      const current = uiRef.current
+      const size = current.aspect === 'custom' ? current.custom : ASPECTS.find(a => a.id === current.aspect)!
+      const {exportStudio} = await import('./export')
+      await exportStudio({aspect:current.aspect, fps:current.fps, width:size.w, height:size.h,
+        clips:clipsRef.current, tracks:tracksRef.current, media:mediaRef.current, name:current.projectName}, signal, targetLufs)
+    },
     getProject,
     applyEngineOps,
     revertRun,
