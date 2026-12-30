@@ -317,10 +317,13 @@ export function AutoEditDialog() {
             <fieldset className="flex flex-col gap-1">
               <legend className="mb-1 text-[11px] font-medium text-muted-foreground">O que a IA pode fazer</legend>
               <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
-                {FEATURES.map((f: { id: string; label: string }) => (
+                {FEATURES.map((f: { id: string; label: string; available?: boolean }) => (
                   <label key={f.id} className="flex items-center justify-between gap-2 text-[12px]">
-                    <span>{f.label}</span>
-                    <Switch checked={!!features[f.id]} onCheckedChange={(v) => setFeatures((prev) => ({ ...prev, [f.id]: v }))} aria-label={f.label} />
+                    <span>
+                      {f.label}
+                      {f.available === false && <span className="block text-[10px] text-muted-foreground">Aguardando cadastro do catálogo</span>}
+                    </span>
+                    <Switch checked={!!features[f.id]} disabled={f.available === false} onCheckedChange={(v) => setFeatures((prev) => ({ ...prev, [f.id]: v }))} aria-label={f.label} />
                   </label>
                 ))}
               </div>
@@ -407,14 +410,14 @@ export function AutoEditDialog() {
             <fieldset className="flex flex-col gap-2">
               <legend className="text-[11px] font-medium text-muted-foreground">Transições</legend>
               <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
-                As transições já disponíveis são selecionadas conforme o estilo e a análise dos cortes. A revisão visual mostrará em quais mudanças de cena cada transição foi planejada.
+As transições estão desativadas até que um novo catálogo de efeitos seja cadastrado.
               </p>
             </fieldset>
 
             <fieldset className="flex flex-col gap-2">
               <legend className="text-[11px] font-medium text-muted-foreground">Gráficos, efeitos e referências de montagem</legend>
               <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
-                O catálogo local já contém templates de legenda, lower third, títulos, dados e transições. Os itens efetivamente escolhidos aparecerão no plano por momento; o cadastro de efeitos em código que você enviará fica pendente.
+                Apenas E002, E003 e E007 permanecem disponíveis. Gráficos, legendas automáticas, sons, trilhas e transições ficam desativados até o cadastro de novos efeitos.
               </p>
             </fieldset>
 
@@ -451,7 +454,7 @@ export function AutoEditDialog() {
             )}
 
             <p className="rounded-md border border-border bg-raised/40 p-2.5 text-[11px] leading-relaxed text-muted-foreground">
-              O áudio é enviado à OpenAI para transcrição e quadros representativos dos vídeos para orientar a direção visual. Os cortes, legendas e gráficos são montados no seu navegador pelo motor do editor
+              O áudio é enviado à OpenAI para transcrição e quadros representativos orientam a direção visual. O editor mantém cortes, takes, áudio e reenquadramento; somente E002, E003 e E007 ficam disponíveis enquanto os demais catálogos aguardam cadastro
               {selectedStyle ? ` no estilo ${selectedStyle.label}.` : '.'}
             </p>
           </>

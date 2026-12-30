@@ -52,7 +52,11 @@ export async function POST(request) {
       case 'read_skill_file': return reply(await readSkillFile(String(args.name), String(args.path)))
       case 'run_skill_script': return reply(await runSkillScript(String(args.name), String(args.script), args.args ?? []))
       case 'list_templates': return reply({templates: await listTemplates(args.query), contract: CONTRACT})
-      case 'read_template': return reply({...(await readTemplate(String(args.id))), contract: CONTRACT})
+      case 'read_template': {
+        const id = String(args.id)
+        if (!(await listTemplates()).some(template => template.id === id)) return reply({error: 'Modelo indisponível no catálogo.'}, 404)
+        return reply({...(await readTemplate(id)), contract: CONTRACT})
+      }
       case 'validate_composition': return reply(await validateComposition({code: String(args.code ?? ''), params: args.params ?? {}, duration: Number(args.duration)}))
       case 'delegate': return reply(await delegate(request, args, models))
       default: return reply({error: `Ferramenta de servidor desconhecida: ${name}`}, 404)
