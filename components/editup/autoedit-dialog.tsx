@@ -12,6 +12,7 @@ import {normalizeTextEffectParams, TEXT_EFFECTS, TEXT_EFFECT_IDS} from '@/lib/ed
 import {PropColor, PropSelect, PropSlider} from './inspector-controls'
 import {TextEffectPreview} from './text-effect-preview'
 import { useOpenAIStatus } from '@/lib/openai/use-openai-status'
+import { exportOutcomeStatus } from '@/lib/autoedit/export-status.mjs'
 
 type StageState = 'pending' | 'running' | 'done' | 'error' | 'skipped'
 type Phase = 'config' | 'running' | 'review' | 'done' | 'error'
@@ -26,7 +27,7 @@ interface ProposalPlan {
   notes: string[]
 }
 interface Proposal { plan: ProposalPlan; requestMore: () => Promise<ProposalPlan> }
-interface Outcome { runId: string; summary: string; issues: Issue[]; fixed: string[]; duration: number; notes: string[]; visualReview?: {status:'reviewed'|'partial'|'unavailable'|'skipped';reviewedFrames:number} }
+interface Outcome { runId: string; summary: string; issues: Issue[]; fixed: string[]; duration: number; notes: string[]; exportStatus: 'not-requested'|'failed'|'technical-only'|'visual-incomplete'|'visual-sampled'; visualReview?: {status:'reviewed'|'partial'|'unavailable'|'skipped';reviewedFrames:number} }
 
 const STAGES = [
   { id: 'analise', label: 'Analisar mídia e silêncios' },
@@ -170,6 +171,7 @@ export function AutoEditDialog() {
       let visualReview: Awaited<ReturnType<typeof ed.exportCurrent>> = undefined
       const visualFixes: string[] = []
       let reviewedIssues: Issue[] = []
+      let exportSucceeded = false
       if (autoExport) {
         setStages(prev => ({...prev, exportacao:{state:'running',detail:'Renderizando e amostrando o MP4'}}))
         try {
@@ -204,10 +206,18 @@ export function AutoEditDialog() {
           } else if (visualReview?.limitations.length) {
             notes.push(...visualReview.limitations)
           }
-          setStages(prev => ({...prev, exportacao:{state:'done',detail:visualReview?.status === 'reviewed' ? `${visualReview.reviewedFrames} quadro(s) revisados` : 'MP4 exportado; revisão incompleta ou indisponível'}}))
-          notes.push('MP4 exportado.')
+          exportSucceeded = true
+          const exportStatus = exportOutcomeStatus({requested:autoExport,exported:exportSucceeded,visualReview})
+          const stageDetail = exportStatus === 'visual-sampled'
+            ? `${visualReview?.reviewedFrames ?? 0} quadro(s) amostrados; verificações técnicas aprovadas`
+            : exportStatus === 'visual-incomplete'
+              ? 'Verificações técnicas aprovadas; revisão visual parcial'
+              : 'Verificações técnicas aprovadas; revisão visual indisponível'
+          setStages(prev => ({...prev, exportacao:{state:'done',detail:stageDetail}}))
+          notes.push('MP4 exportado; as verificações técnicas de resolução, FPS, duração, áudio esperado e decodificação foram aprovadas.')
         } catch (error) {
           setStages(prev => ({...prev, exportacao:{state:'error'}}))
+          exportSucceeded = false
           notes.push('Montagem mantida na timeline. Exportação/revisão interrompida: ' + (error instanceof Error ? error.message : 'erro ao renderizar'))
         }
       } else {
@@ -220,6 +230,7 @@ export function AutoEditDialog() {
         fixed: [...result.review.fixed,...visualFixes],
         duration: result.review.duration,
         notes,
+        exportStatus: exportOutcomeStatus({requested:autoExport,exported:exportSucceeded,visualReview}),
         ...(visualReview ? {visualReview:{status:visualReview.status,reviewedFrames:visualReview.reviewedFrames}} : {}),
       })
       setPhase('done')
@@ -562,6 +573,18 @@ As transições estão desativadas até que um novo catálogo de efeitos seja ca
                 <p className="mt-0.5 text-muted-foreground">{outcome.summary}</p>
               </div>
             </div>
+            <div role="status" className={cn('flex items-start gap-2.5 rounded-md border p-2.5 text-[11px] leading-relaxed', outcome.exportStatus === 'visual-sampled' ? 'border-primary/40 bg-primary/5' : 'border-border bg-raised/40')}>
+              {outcome.exportStatus === 'visual-sampled'
+                ? <Check className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
+                : <AlertTriangle className={cn('mt-0.5 size-3.5 shrink-0', outcome.exportStatus === 'failed' ? 'text-destructive' : 'text-amber-400')} aria-hidden />}
+              <span>
+                {outcome.exportStatus === 'not-requested' && 'Exportação não solicitada; validação do MP4 não executada.'}
+                {outcome.exportStatus === 'failed' && 'Exportação não concluída; validação do MP4 não aprovada.'}
+                {outcome.exportStatus === 'visual-sampled' && 'MP4 exportado e validado tecnicamente; revisão visual por amostragem concluída, sem cobrir todos os quadros.'}
+                {outcome.exportStatus === 'visual-incomplete' && 'MP4 exportado e validado tecnicamente; revisão visual parcial, sem confirmação completa.'}
+                {outcome.exportStatus === 'technical-only' && 'MP4 exportado e validado tecnicamente; revisão visual não disponível.'}
+              </span>
+            </div>
             {outcome.fixed.length > 0 && (
               <div>
                 <p className="mb-1 text-[11px] font-medium text-muted-foreground">Corrigido automaticamente na revisão</p>
@@ -583,7 +606,7 @@ As transições estão desativadas até que um novo catálogo de efeitos seja ca
                 </ul>
               </div>
             ) : (
-              <p className="text-[12px] text-muted-foreground">A revisão da timeline não encontrou lacunas, dessincronia nem cortes no meio de palavras.</p>
+              <p className="text-[12px] text-muted-foreground">A revisão estrutural da timeline não encontrou lacunas, dessincronia nem cortes no meio de palavras. Isso não substitui a validação do MP4 indicada acima.</p>
             )}
             {outcome.notes.length > 0 && (
               <ul className="flex flex-col gap-1 rounded-md border border-border bg-raised/40 p-2.5 text-[11px] leading-relaxed text-muted-foreground" aria-label="Notas da análise">

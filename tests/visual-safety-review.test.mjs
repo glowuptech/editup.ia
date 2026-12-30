@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {applySafePositions,chooseSafePosition,samplesByAsset} from '../lib/autoedit/visual-safety.mjs'
 import {resolveVisualReview,reviewSampleTimes} from '../lib/autoedit/rendered-review.mjs'
+import {exportOutcomeStatus} from '../lib/autoedit/export-status.mjs'
 import {overlayOps} from '../lib/autoedit/compose.mjs'
 
 const personLower = [{at:4,subjects:[{kind:'person',confidence:.94,box:{x:.25,y:.58,width:.5,height:.4}},{kind:'face',confidence:.92,box:{x:.4,y:.35,width:.2,height:.2}}]}]
@@ -54,6 +55,22 @@ test('correções do render exigem evidência repetida e IDs ativos', () => {
   assert.equal(report.status,'reviewed')
   assert.equal(report.issues.length,2)
   assert.deepEqual(report.fixes.map(fix=>({clipId:fix.clipId,safePosition:fix.safePosition})),[{clipId:'motion-1',safePosition:'upper'}])
+})
+
+test('revisão sem evidência nunca é marcada como concluída', () => {
+  assert.equal(resolveVisualReview([], {samples:[]}).status, 'unavailable')
+  const report = resolveVisualReview([{id:'frame-1',at:1,overlays:[]}], {samples:[]})
+  assert.equal(report.status, 'partial')
+  assert.equal(report.reviewedFrames, 0)
+})
+
+test('status separa exportação, revisão amostral e ausência de verificação', () => {
+  assert.equal(exportOutcomeStatus({requested:false,exported:false}), 'not-requested')
+  assert.equal(exportOutcomeStatus({requested:true,exported:false}), 'failed')
+  assert.equal(exportOutcomeStatus({requested:true,exported:true,visualReview:{status:'reviewed'}}), 'visual-sampled')
+  assert.equal(exportOutcomeStatus({requested:true,exported:true,visualReview:{status:'partial'}}), 'visual-incomplete')
+  assert.equal(exportOutcomeStatus({requested:true,exported:true,visualReview:{status:'unavailable'}}), 'technical-only')
+  assert.equal(exportOutcomeStatus({requested:true,exported:true}), 'technical-only')
 })
 
 test('amostragem do vídeo renderizado respeita o limite configurado', () => {
