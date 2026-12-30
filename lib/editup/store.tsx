@@ -185,7 +185,7 @@ interface EditorApi extends UIState {
   setAspect: (id: AspectId) => void
   /** Estado completo do projeto lido de refs: sempre atual, mesmo entre chamadas sequenciais do agente. */
   saveAutoEditVersion: () => Promise<void>
-  exportCurrent: (signal?: AbortSignal, targetLufs?: number) => Promise<void>
+  exportCurrent: (signal?: AbortSignal, targetLufs?: number, reviewVisuals?: boolean, deferDownloadForFixes?: boolean) => Promise<import('./export').VisualReviewReport|undefined>
   getProject: () => EngineProject
   /** Único caminho de escrita da IA: mesmas operações e mesmo motor da interface manual. */
   applyEngineOps: (ops: unknown[], meta: { runId: string; label?: string }) => EngineResult
@@ -806,12 +806,13 @@ export function EditorProvider({ children }: { children: ReactNode }) {
         date:Date.now(), aspect:uiRef.current.aspect, clips:clipsRef.current, tracks:tracksRef.current,
         markers:markersRef.current, media:mediaRef.current.map(({url,...asset}) => asset)})
     },
-    exportCurrent: async (signal, targetLufs) => {
+    exportCurrent: async (signal, targetLufs, reviewVisuals, deferDownloadForFixes) => {
       const current = uiRef.current
       const size = current.aspect === 'custom' ? current.custom : ASPECTS.find(a => a.id === current.aspect)!
       const {exportStudio} = await import('./export')
-      await exportStudio({aspect:current.aspect, fps:current.fps, width:size.w, height:size.h,
-        clips:clipsRef.current, tracks:tracksRef.current, media:mediaRef.current, name:current.projectName}, signal, targetLufs)
+  return exportStudio({aspect:current.aspect, fps:current.fps, width:size.w, height:size.h,
+  clips:clipsRef.current, tracks:tracksRef.current, media:mediaRef.current, name:current.projectName}, signal, targetLufs, reviewVisuals, deferDownloadForFixes)
+
     },
     getProject,
     applyEngineOps,

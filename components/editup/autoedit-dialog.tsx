@@ -19,14 +19,14 @@ interface Issue { severity: 'error' | 'warning' | 'info'; code: string; message:
 interface ProposalPlan {
   summary: string
   clips: Array<{id: string; assetId: string; from: number; to: number; role?: string; zoom?: number}>
-  graphics: Array<{id: string; template: string; assetId: string; at: number; duration: number; reason: string}>
-  textEffects: Array<{id: string; templateId: string; assetId: string; at: number; duration: number; reason?: string}>
+  graphics: Array<{id: string; template: string; assetId: string; at: number; duration: number; reason: string; params?: {safePosition?: string}}>
+  textEffects: Array<{id: string; templateId: string; assetId: string; at: number; duration: number; reason?: string; params?: {safePosition?: string}}>
   captions: {enabled: boolean}
   sfx: Array<{sound: string; at: number; reason?: string}>
   notes: string[]
 }
 interface Proposal { plan: ProposalPlan; requestMore: () => Promise<ProposalPlan> }
-interface Outcome { runId: string; summary: string; issues: Issue[]; fixed: string[]; duration: number; notes: string[] }
+interface Outcome { runId: string; summary: string; issues: Issue[]; fixed: string[]; duration: number; notes: string[]; visualReview?: {status:'reviewed'|'partial'|'unavailable'|'skipped';reviewedFrames:number} }
 
 const STAGES = [
   { id: 'analise', label: 'Analisar mídia e silêncios' },
@@ -35,7 +35,7 @@ const STAGES = [
   { id: 'montagem', label: 'Montar a sequência na timeline' },
   { id: 'motion', label: 'Aplicar legendas, motion graphics e sons' },
   { id: 'revisao', label: 'Revisar e corrigir a edição' },
-  { id: 'exportacao', label: 'Exportar MP4' },
+  { id: 'exportacao', label: 'Renderizar e revisar MP4' },
 ] as const
 
 const LANGUAGES = [
@@ -46,6 +46,14 @@ const LANGUAGES = [
 ]
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+const safeZoneLabel = (position?: string) => ({upper:'parte superior',lower:'parte inferior',left:'lado esquerdo',right:'lado direito',center:'centro'}[position ?? ''] ?? '')
+const safeZoneFor = (item: unknown) => {
+  if (!item || typeof item !== 'object') return ''
+  const params = (item as {params?: unknown}).params
+  if (!params || typeof params !== 'object') return ''
+  const position = (params as {safePosition?: unknown}).safePosition
+  return typeof position === 'string' ? safeZoneLabel(position) : ''
+}
 
 function planTimelineTime(plan: ProposalPlan, assetId: string, sourceTime: number) {
   let cursor = 0
@@ -159,24 +167,60 @@ export function AutoEditDialog() {
         },
       })
       const notes: string[] = [...result.plan.notes]
+      let visualReview: Awaited<ReturnType<typeof ed.exportCurrent>> = undefined
+      const visualFixes: string[] = []
+      let reviewedIssues: Issue[] = []
       if (autoExport) {
-        setStages(prev => ({...prev, exportacao:{state:'running',detail:'Renderizando MP4'}}))
+        setStages(prev => ({...prev, exportacao:{state:'running',detail:'Renderizando e amostrando o MP4'}}))
         try {
-          await ed.exportCurrent(abort.signal, result.plan.audio.normalize ? result.plan.audio.targetLufs : undefined)
-          setStages(prev => ({...prev, exportacao:{state:'done'}}))
+          visualReview = await ed.exportCurrent(abort.signal, result.plan.audio.normalize ? result.plan.audio.targetLufs : undefined, true, true)
+          const positionOptions = ['upper','lower','left','right','center'] as const
+          const currentClips = new Map(ed.getProject().clips.map((clip: any) => [clip.id, clip]))
+          const fixes = (visualReview?.fixes ?? []).filter(fix => {
+            const clip = currentClips.get(fix.clipId) as any
+            return positionOptions.includes(fix.safePosition) && clip?.kind === 'motion' && !clip.code
+              && (TEXT_EFFECT_IDS.includes(clip.templateId) || ['caption','kinetic-caption','stat-counter','lower-third','cta-banner','title-card'].includes(clip.templateId))
+          })
+          if (fixes.length) {
+            const ops = fixes.map(fix => {
+              const clip = currentClips.get(fix.clipId) as any
+              const key = ['caption','kinetic-caption'].includes(clip.templateId) ? 'position' : 'safePosition'
+              return {type:'set_clip',ids:[fix.clipId],patch:{params:{...(clip.params ?? {}),[key]:fix.safePosition}}}
+            })
+            const applied = ed.applyEngineOps(ops,{runId:result.runId,label:'Correção de posição visual'})
+            if (applied.ok) {
+              visualFixes.push(...fixes.map(fix => fix.message))
+              setStages(prev => ({...prev, exportacao:{state:'running',detail:'Posições ajustadas; renderizando e revisando novamente'}}))
+              visualReview = await ed.exportCurrent(abort.signal, result.plan.audio.normalize ? result.plan.audio.targetLufs : undefined, true, false)
+            } else {
+              notes.push('Uma correção visual sugerida não pôde ser aplicada à timeline; confira o MP4 e os elementos manualmente.')
+              visualReview = await ed.exportCurrent(abort.signal, result.plan.audio.normalize ? result.plan.audio.targetLufs : undefined, true, false)
+            }
+          }
+          if (visualReview?.status === 'reviewed' || visualReview?.status === 'partial') {
+            reviewedIssues = visualReview.issues.map(issue => ({severity:'warning',code:`visual_${issue.category}`,message:`${fmt(issue.at)} · ${issue.message}${issue.overlayId ? ` (${issue.overlayId})` : ''}`}))
+            if (visualReview.status === 'reviewed') notes.push(`Revisão visual amostrou ${visualReview.reviewedFrames} quadro(s) do MP4 final; isso não valida os quadros intermediários.`)
+            else notes.push(...visualReview.limitations)
+          } else if (visualReview?.limitations.length) {
+            notes.push(...visualReview.limitations)
+          }
+          setStages(prev => ({...prev, exportacao:{state:'done',detail:visualReview?.status === 'reviewed' ? `${visualReview.reviewedFrames} quadro(s) revisados` : 'MP4 exportado; revisão incompleta ou indisponível'}}))
           notes.push('MP4 exportado.')
         } catch (error) {
           setStages(prev => ({...prev, exportacao:{state:'error'}}))
-          notes.push('Montagem mantida na timeline. Exportação interrompida: ' + (error instanceof Error ? error.message : 'erro ao renderizar'))
+          notes.push('Montagem mantida na timeline. Exportação/revisão interrompida: ' + (error instanceof Error ? error.message : 'erro ao renderizar'))
         }
+      } else {
+        notes.push('Revisão do vídeo renderizado não executada porque a exportação automática foi desativada.')
       }
       setOutcome({
         runId: result.runId,
         summary: result.plan.summary,
-        issues: result.review.issues,
-        fixed: result.review.fixed,
+        issues: [...result.review.issues,...reviewedIssues],
+        fixed: [...result.review.fixed,...visualFixes],
         duration: result.review.duration,
         notes,
+        ...(visualReview ? {visualReview:{status:visualReview.status,reviewedFrames:visualReview.reviewedFrames}} : {}),
       })
       setPhase('done')
     } catch (e) {
@@ -497,7 +541,7 @@ As transições estão desativadas até que um novo catálogo de efeitos seja ca
                   .map(item => (
                     <article key={item.id} className="rounded-md border border-border px-2.5 py-2">
                       <div className="flex items-center justify-between gap-2"><span className="text-[11px] font-semibold">{item.name}</span><span className="font-mono text-[10px] text-muted-foreground">{fmt(item.assetId ? planTimelineTime(proposal.plan, item.assetId, item.at) ?? item.at : item.at)}</span></div>
-                      <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">{item.kind}{item.assetId ? ` · ${ed.media.find(media => media.id === item.assetId)?.name ?? 'Mídia'}` : ''}{item.reason ? ` · ${item.reason}` : ''}</p>
+                      <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">{item.kind}{item.assetId ? ` · ${ed.media.find(media => media.id === item.assetId)?.name ?? 'Mídia'}` : ''}{safeZoneFor(item) ? ` · zona estimada: ${safeZoneFor(item)}` : ''}{item.reason ? ` · ${item.reason}` : ''}</p>
                     </article>
                   ))}
                 {!proposal.plan.graphics.length && !proposal.plan.textEffects.length && !proposal.plan.sfx.length && <p className="rounded-md border border-dashed border-border p-3 text-[11px] text-muted-foreground">Nenhum motion ou efeito foi sugerido para esta montagem.</p>}
@@ -539,7 +583,7 @@ As transições estão desativadas até que um novo catálogo de efeitos seja ca
                 </ul>
               </div>
             ) : (
-              <p className="text-[12px] text-muted-foreground">A revisão não encontrou lacunas, dessincronia nem cortes no meio de palavras.</p>
+              <p className="text-[12px] text-muted-foreground">A revisão da timeline não encontrou lacunas, dessincronia nem cortes no meio de palavras.</p>
             )}
             {outcome.notes.length > 0 && (
               <ul className="flex flex-col gap-1 rounded-md border border-border bg-raised/40 p-2.5 text-[11px] leading-relaxed text-muted-foreground" aria-label="Notas da análise">

@@ -4,6 +4,7 @@ import {z} from 'zod'
 import {CAPTION_STYLES} from '../../../../lib/autoedit/schema.mjs'
 import {TEXT_EFFECTS, TEXT_EFFECT_IDS} from '../../../../lib/editup/text-effects.mjs'
 import {errorResponse, guardRequest, json} from '../../../../lib/openai/route.mjs'
+import {skillGuidance} from '../../../../lib/autoedit/skill-guidance.mjs'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -27,6 +28,7 @@ const inputSchema = z.object({
     assetId: z.string().min(1).max(80),
     at: z.number().finite().nonnegative(),
     image: z.string().max(90_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/),
+    subjects: z.array(z.object({kind:z.enum(['face','person','subject']),box:z.object({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().positive().max(1),height:z.number().positive().max(1)}),confidence:z.number().min(0).max(1)})).max(12).default([]),
   }).strict()).max(20).default([]),
   plan: z.object({
     captions: z.object({enabled: z.boolean(), style: z.enum(CAPTION_STYLES), emphasis: z.array(z.string()).max(100)}),
@@ -71,6 +73,7 @@ export async function POST(request) {
     if (words.length > 12_000) return json({error: 'A transcrição ultrapassa o limite do planejamento criativo.'}, 413)
     const transcript = input.assets.map(asset => `${asset.name}\n${asset.words.map(word => `[${word.s.toFixed(2)}–${word.e.toFixed(2)}] ${word.w}`).join(' ')}`).join('\n\n')
     const frameCandidates = input.visuals.filter(sample => input.plan.clips.some(clip => clip.id === sample.clipId && clip.assetId === sample.assetId))
+    const visualGuidance = await skillGuidance(['visual-safe-zones','visual-edit-planning'])
     const clipById = new Map(input.plan.clips.map(clip => [clip.id, clip]))
     const content = [{type: 'input_text', text: JSON.stringify({
       brief:input.brief, formatoJSON:z.toJSONSchema(outputSchema), style: input.style, variation: input.variation,
@@ -91,7 +94,7 @@ export async function POST(request) {
     const result = await createResponse({
       key:requireServerKey(), model:input.model, signal:request.signal,
       extra:{text:{format:{type:'json_object'}}},
-      instructions: `Responda em JSON conforme formatoJSON. Você é um editor profissional de vídeo. Esta é a rodada alternativa ${input.variation}; quando for maior que zero, explore escolhas visuais diferentes das sugestões já disponíveis. Evite repetir os mesmos IDs ou reenquadramentos indicados em previousSuggestions quando houver outra alternativa válida, sem inventar fatos. Use a transcrição e os quadros reais anexados, associados aos IDs e tempos descritos no contexto. Não suponha que um quadro represente trechos não amostrados. Escolha reenquadramento somente para clipes cujo conteúdo visual realmente se beneficie de um punch-in; preserve planos abertos, movimento amplo e enquadramentos já equilibrados. Retorne uma decisão para cada clipId amostrado, sem criar IDs. Escolha motion graphics apenas quando ajudarem a explicar ou enfatizar a fala; não invente fatos nem contexto visual ausente. Use somente IDs de candidatos e explique brevemente cada decisão. Para efeitos de texto, selecione apenas os IDs em availableTextEffects; o modo automatic permite escolher entre todos os IDs listados e o modo selected restringe às opções marcadas. Use frases contíguas e literais da transcrição, sem inventar palavras. Para cada efeito, escolha um clipId existente e at dentro de from/to, sincronizado com a frase; mantenha duration dentro do trecho. E002 recebe texto com * nas palavras destacadas; E003 recebe blocos de linha pequena e palavra-chave, podendo definir white; E007 recebe texto com [trechos destacados]. Se nenhum efeito couber naturalmente, retorne textEffects vazio. Nunca gere ou execute código de template. Selecione destaques literalmente presentes na fala. A legenda contém somente palavras faladas. Use português brasileiro.`,
+      instructions: `${visualGuidance}\n\nResponda em JSON conforme formatoJSON. Você é um editor profissional de vídeo. Use as caixas de faces/assuntos fornecidas para evitar posições que as cubram; uma caixa descreve somente o instante amostrado, e não garante segurança nos intervalos. Esta é a rodada alternativa ${input.variation}; quando for maior que zero, explore escolhas visuais diferentes das sugestões já disponíveis. Evite repetir os mesmos IDs ou reenquadramentos indicados em previousSuggestions quando houver outra alternativa válida, sem inventar fatos. Use a transcrição e os quadros reais anexados, associados aos IDs e tempos descritos no contexto. Não suponha que um quadro represente trechos não amostrados. Escolha reenquadramento somente para clipes cujo conteúdo visual realmente se beneficie de um punch-in; preserve planos abertos, movimento amplo e enquadramentos já equilibrados. Retorne uma decisão para cada clipId amostrado, sem criar IDs. Escolha motion graphics apenas quando ajudarem a explicar ou enfatizar a fala; não invente fatos nem contexto visual ausente. Use somente IDs de candidatos e explique brevemente cada decisão. Para efeitos de texto, selecione apenas os IDs em availableTextEffects; o modo automatic permite escolher entre todos os IDs listados e o modo selected restringe às opções marcadas. Use frases contíguas e literais da transcrição, sem inventar palavras. Para cada efeito, escolha um clipId existente e at dentro de from/to, sincronizado com a frase; mantenha duration dentro do trecho. E002 recebe texto com * nas palavras destacadas; E003 recebe blocos de linha pequena e palavra-chave, podendo definir white; E007 recebe texto com [trechos destacados]. Se nenhum efeito couber naturalmente, retorne textEffects vazio. Nunca gere ou execute código de template. Selecione destaques literalmente presentes na fala. A legenda contém somente palavras faladas. Use português brasileiro.`,
       input: [{role: 'user', content}],
       maxOutputTokens: 3200,
 
