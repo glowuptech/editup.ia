@@ -294,6 +294,9 @@ function TextEffectProperties({clip}: {clip: Clip}) {
     </Section>
     <Section title="Aparência do template">
       <div className="aspect-video overflow-hidden rounded-md border border-border bg-black"><TextEffectPreview templateId={templateId} params={params} /></div>
+      <PropSelect label="Posição" value={params.safePosition} onChange={safePosition => update({safePosition})} options={[{value: 'center', label: 'Centro'}, {value: 'upper', label: 'Superior'}, {value: 'lower', label: 'Inferior'}, {value: 'left', label: 'Esquerda'}, {value: 'right', label: 'Direita'}]} />
+      <PropSlider label="Veloc. entrada" value={params.entrySpeed} min={1} max={8} step={0.1} unit="×" onChange={entrySpeed => update({entrySpeed})} />
+      <p className="text-[10px] leading-relaxed text-muted-foreground">Aumente a velocidade para revelar o texto mais rápido e sincronizá-lo com a fala.</p>
       <PropSelect label="Família" value={params.fontFamily} onChange={fontFamily => update({fontFamily})} options={['Geist', 'Geist Mono', 'Arial', 'Montserrat', 'Georgia', 'Impact', 'Arial Black']} />
       <PropSlider label="Tamanho" value={params.fontScale} min={templateId === 'E003' ? 0.06 : 0.04} max={templateId === 'E003' ? 0.2 : 0.18} step={0.001} onChange={fontScale => update({fontScale})} />
       <PropSlider label="Espessura" value={params.fontWeight} min={300} max={900} step={100} onChange={fontWeight => update({fontWeight})} />

@@ -38,6 +38,7 @@ export function TextEffectComposition({templateId, params: inputParams, duration
   const durationInFrames = Math.max(1, suppliedDuration ?? config.durationInFrames)
   const params = normalizeTextEffectParams(templateId, inputParams) as Record<string, any> | null
   if (!params) return null
+  const entryFrame = frame * params.entrySpeed
   const size = Math.min(config.width, config.height)
   const fadeStart = Math.max(0, durationInFrames - Math.min(Math.round(fps * 0.4), Math.round(durationInFrames * 0.2)))
   const fade = 1 - reveal(frame, fadeStart, durationInFrames)
@@ -55,7 +56,7 @@ export function TextEffectComposition({templateId, params: inputParams, duration
     return <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', padding: size * 0.06, ...placement, pointerEvents: 'none'}}>
       <div style={{...common, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', columnGap: fontSize * 0.2, rowGap: fontSize * 0.04, fontSize, fontWeight: params.fontWeight, letterSpacing: '-0.04em', lineHeight: 1.12, maxHeight: `${fontSize * 1.16 * params.maxLines}px`, overflow: 'hidden', whiteSpace: params.lineMode === 'manual' ? 'pre-wrap' : 'normal', backgroundColor: params.backgroundOpacity ? `${params.backgroundColor}${Math.round(params.backgroundOpacity * 2.55).toString(16).padStart(2, '0')}` : 'transparent', padding: params.backgroundOpacity ? '0.12em 0.2em' : 0}}>
         {words.map((word, index) => {
-          const progress = reveal(frame, 8 + index * params.wordIntervalFrames, 8 + index * params.wordIntervalFrames + params.wordRevealFrames)
+          const progress = reveal(entryFrame, 8 + index * params.wordIntervalFrames, 8 + index * params.wordIntervalFrames + params.wordRevealFrames)
           const lineBreak = params.lineMode === 'manual' && index > 0 && words[index - 1].lineIndex !== word.lineIndex
           return <Fragment key={`${index}-${word.text}`}>{lineBreak && <span aria-hidden style={{flexBasis: '100%', height: 0}} />}<span style={{...highlightStyle(word.highlighted, params.textColor, params), display: 'inline-block', opacity: progress, transform: `translateY(${(1 - progress) * size * 0.045}px) scale(${0.96 + progress * 0.04})`, filter: `blur(${(1 - progress) * 5}px)`}}>{word.text}</span></Fragment>
         })}
@@ -71,8 +72,9 @@ export function TextEffectComposition({templateId, params: inputParams, duration
     const localFrame = frame - index * blockFrames
     const exitStart = Math.max(0, blockFrames - Math.min(8, Math.round(fps * 0.22)))
     const exit = reveal(localFrame, exitStart, blockFrames)
-    const smallIn = reveal(localFrame, 0, Math.min(8, Math.round(fps * 0.25)))
-    const largeIn = reveal(localFrame, Math.min(6, blockFrames - 1), Math.min(15, blockFrames))
+    const entryLocalFrame = localFrame * params.entrySpeed
+    const smallIn = reveal(entryLocalFrame, 0, Math.min(8, Math.round(fps * 0.25)))
+    const largeIn = reveal(entryLocalFrame, Math.min(6, blockFrames - 1), Math.min(15, blockFrames))
     const maxWordLength = Math.max(1, block.large.length)
     const fontSize = Math.min(size * params.fontScale * previewScale, config.width * previewScale * 0.84 / (maxWordLength * 0.58))
     return <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', ...placement, pointerEvents: 'none'}}>
@@ -85,10 +87,10 @@ export function TextEffectComposition({templateId, params: inputParams, duration
 
   if (templateId === 'E007' && 'text' in params) {
     const characters = parseCharacterHighlights(params.text)
-    const typed = Math.max(0, Math.min(characters.length, Math.floor((frame - 10) / params.framesPerCharacter)))
+    const typed = Math.max(0, Math.min(characters.length, Math.floor(((frame - 10) * params.entrySpeed) / params.framesPerCharacter)))
     const typing = frame >= 10 && typed < characters.length
     const cursorVisible = typing || Math.floor(frame / Math.max(1, Math.round(fps * 0.45))) % 2 === 0
-    const entrance = reveal(frame, 0, Math.min(12, durationInFrames))
+    const entrance = reveal(entryFrame, 0, Math.min(12, durationInFrames))
     const cursor = <span aria-hidden style={{display: 'inline-block', width: Math.max(2, size * 0.006 * previewScale), height: '0.94em', marginLeft: size * 0.004, verticalAlign: '-0.08em', borderRadius: 2, background: params.cursorColor, opacity: cursorVisible ? 1 : 0}} />
     return <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', padding: size * 0.06, ...placement, pointerEvents: 'none'}}>
       <div style={{...common, fontSize: size * params.fontScale * previewScale, fontWeight: params.fontWeight, letterSpacing: '-0.045em', lineHeight: 1.18, opacity: entrance * fade, whiteSpace: params.lineMode === 'manual' ? 'pre-wrap' : 'normal', overflowWrap: 'anywhere', maxHeight: `${size * params.fontScale * previewScale * 1.24 * params.maxLines}px`, overflow: 'hidden', backgroundColor: params.backgroundOpacity ? `${params.backgroundColor}${Math.round(params.backgroundOpacity * 2.55).toString(16).padStart(2, '0')}` : 'transparent', padding: params.backgroundOpacity ? '0.12em 0.2em' : 0}}>
