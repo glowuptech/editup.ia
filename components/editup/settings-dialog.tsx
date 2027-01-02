@@ -5,6 +5,7 @@ import { useEditor } from '@/lib/editup/store'
 import { browserIntegration, saveBrowserIntegration } from '@/lib/browser-integrations-client.mjs'
 import { Modal } from './ui-kit'
 import { OpenAIConnection } from './openai-connection'
+import { AnthropicConnection } from './anthropic-connection'
 
 type Provider = 'dropbox'
 type Status = {ready:boolean;dropbox:boolean}
@@ -89,8 +90,9 @@ export function SettingsDialog() {
         {error&&<div role="alert" className="flex items-center justify-between gap-3 rounded-md bg-destructive/10 p-2 text-xs text-destructive"><span>{error}</span>{statusError&&<button type="button" onClick={()=>{setError('');setStatusError(false);setStatus(null);setStatusAttempt(attempt=>attempt+1)}} className="shrink-0 rounded border border-destructive/30 px-2 py-1">Tentar novamente</button>}</div>}
         {message&&<p role="status" className="rounded-md bg-ai/10 p-2 text-xs text-ai">{message}</p>}
         {section==='connections'?<>
-          <p className="text-xs text-muted-foreground">A OpenAI usa a chave configurada no servidor. O Dropbox usa um token cadastrado neste navegador.</p>
+          <p className="text-xs text-muted-foreground">OpenAI e Anthropic usam chaves configuradas no servidor. O Dropbox usa um token cadastrado neste navegador.</p>
           <OpenAIConnection/>
+          <AnthropicConnection/>
           {status&&!status.ready&&<p className="rounded-md border border-warn/40 p-2 text-xs text-warn">Configure EDITUP_BROWSER_INTEGRATIONS_KEY na Vercel para habilitar o cadastro do Dropbox.</p>}
           {(['dropbox'] as const).map(id=><div key={id} className="rounded-lg border border-border bg-raised/60">
             <button type="button" onClick={()=>setOpen(open===id?null:id)} aria-expanded={open===id} className="flex w-full items-center gap-3 px-3 py-3 text-left">
