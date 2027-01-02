@@ -97,3 +97,13 @@ O adapter experimental lib/ai-first/motion/ compila quatro templates de Canvas a
 - Chromium real em harness isolado: importação de dois MP4 sintéticos (um com áudio, um sem), SHA-256 e metadados reais, persistência IndexedDB em novo projeto 25 FPS 320×240, vínculo A/V e projeto anterior preservado; colisão de ID rejeitada. A interface React completa e a reexportação precisam de smoke test no Windows.
 - A suíte de Remotion integrada chegou ao bundle, mas a execução foi bloqueada por erro uv_interface_addresses ao enumerar interfaces de rede neste ambiente. Nenhuma equivalência visual do MP4 Remotion é declarada.
 - Suíte AI-first: 53 aprovados, 0 falhas, 1 teste opcional de render Remotion ignorado sem Chromium explícito. Suíte total com Chromium: 205 aprovados, 5 falhas, todas com uv_interface_addresses na inicialização do renderer. Nenhuma API paga usada.
+
+## Pipeline em um comando
+
+Com Whisper local configurado e chave do diretor no servidor, o comando abaixo encadeia transcrição, seleção editorial e render validado. Envia briefing e transcrição ao provedor configurado, mediante o consentimento explícito na opção --allow-paid.
+
+```powershell
+node lib/ai-first/cli.mjs run "G:\Projetos\EditUp-Teste" examples/ai-first/prepare.json teste-03 --allow-paid
+```
+
+Este comando ainda não está conectado ao botão AutoEdit nem ao chat. Inferência real Whisper/API e execução no Windows continuam pendentes de validação.
