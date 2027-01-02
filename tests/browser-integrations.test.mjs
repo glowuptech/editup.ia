@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {POST as settings} from '../app/api/browser-integrations/route.js'
 import {credentialCookie} from '../lib/browser-integrations.mjs'
+import {GET as anthropicStatus} from '../app/api/anthropic/status/route.js'
 import {saveBrowserIntegration} from '../lib/browser-integrations-client.mjs'
 
 const origin='https://editup.invalid'
@@ -44,7 +45,7 @@ test('signed-out users connect Dropbox without Supabase and the OpenAI key is ne
   assert.ok(!cookieHeader.includes(token))
   assert.ok(!(await saved.text()).includes(token))
   const options={cookie:cookieHeader.split(';')[0]}
-  assert.deepEqual(await (await settings(request({action:'status'},options))).json(),{ready:true,dropbox:true})
+  assert.deepEqual(await (await settings(request({action:'status'},options))).json(),{ready:true,dropbox:true,anthropic:false})
   assert.equal((await settings(request({action:'status'},{...options,site:'https://elsewhere.invalid'}))).status,403)
   const list=await settings(request({action:'list'},options))
   assert.deepEqual((await list.json()).entries,[{id:'id:take',name:'Take.mp4',rev:'abc',size:4,tooLarge:false}])
@@ -52,6 +53,37 @@ test('signed-out users connect Dropbox without Supabase and the OpenAI key is ne
   assert.equal(await download.text(),'take')
   const reset=await settings(request({action:'reset',provider:'dropbox'},options))
   assert.match(reset.headers.get('set-cookie'),/^editup_browser_dropbox=;.*Max-Age=0/)
+})
+
+test('Claude key is validated, encrypted into an origin-bound HttpOnly cookie, and removable',async t=>{
+  const previous=process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
+  const previousAnthropic=process.env.ANTHROPIC_API_KEY
+  process.env.EDITUP_BROWSER_INTEGRATIONS_KEY='34'.repeat(32)
+  delete process.env.ANTHROPIC_API_KEY
+  t.after(()=>{
+    if(previous===undefined)delete process.env.EDITUP_BROWSER_INTEGRATIONS_KEY
+    else process.env.EDITUP_BROWSER_INTEGRATIONS_KEY=previous
+    if(previousAnthropic===undefined)delete process.env.ANTHROPIC_API_KEY
+    else process.env.ANTHROPIC_API_KEY=previousAnthropic
+  })
+  const token='sk-ant-'+ 'claude-test-key-'.repeat(3)
+  t.mock.method(globalThis,'fetch',async (input,options)=>{
+    assert.equal(new URL(input).href,'https://api.anthropic.com/v1/models?limit=1')
+    assert.equal(new Headers(options.headers).get('x-api-key'),token)
+    return Response.json({data:[{id:'claude-sonnet-test'}]})
+  })
+  const saved=await settings(request({action:'save',provider:'anthropic',token}))
+  assert.equal(saved.status,200)
+  const cookieHeader=saved.headers.get('set-cookie')
+  assert.match(cookieHeader,/editup_browser_anthropic=.*HttpOnly.*SameSite=None.*Secure.*Partitioned/)
+  assert.ok(!cookieHeader.includes(token))
+  assert.ok(!(await saved.text()).includes(token))
+  const options={cookie:cookieHeader.split(';')[0]}
+  assert.deepEqual(await (await settings(request({action:'status'},options))).json(),{ready:true,dropbox:false,anthropic:true})
+  const status=await anthropicStatus(new Request(origin+'/api/anthropic/status',{headers:{origin,...{cookie:options.cookie}}}))
+  assert.deepEqual(await status.json(),{configured:true,browserSaved:true,checked:false,ready:false,message:'Chave configurada; teste a conexão.'})
+  const reset=await settings(request({action:'reset',provider:'anthropic'},options))
+  assert.match(reset.headers.get('set-cookie'),/^editup_browser_anthropic=;.*Max-Age=0/)
 })
 
 test('local HTTP credentials keep a same-site cookie',()=>{

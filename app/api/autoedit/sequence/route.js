@@ -1,8 +1,11 @@
 import {z} from 'zod'
 import {createResponse, textModel} from '../../../../lib/openai/responses.mjs'
+import {requireServerKey} from '../../../../lib/openai/key.mjs'
+import {claudeSequenceResponse} from '../../../../lib/ai-first/claude-sequence.mjs'
 import {json, openaiRoute} from '../../../../lib/openai/route.mjs'
 import {resolveSequence} from '../../../../lib/autoedit/editorial.mjs'
 import {skillGuidance} from '../../../../lib/autoedit/skill-guidance.mjs'
+import {browserCredential} from '../../../../lib/browser-integrations.mjs'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
@@ -27,11 +30,18 @@ const inputSchema = z.object({
 const choice = z.object({id: z.string(), reason: z.string(), role: z.enum(['hook','body','broll','cta']),
   transition: z.enum(['cut','dip','flash','whip','zoom']), preservePause: z.boolean(), exposure: z.number(), temperature: z.number(), coverOn: z.string().nullable()})
 const output = z.object({sequence: z.array(choice)})
-export const POST = openaiRoute({bucket: 'autoedit-sequence', limit: 12}, async ({request, key, signal}) => {
+export const POST = openaiRoute({bucket: 'autoedit-sequence', limit: 12, needsKey: false}, async ({request, signal}) => {
   if (Number(request.headers.get('content-length')) > 4000000) return json({error:'Inventário muito grande.'},413)
   const parsed = inputSchema.safeParse(await request.json())
   if (!parsed.success) return json({error:'Inventário fora dos limites do planejamento.'},400)
   const {model = textModel(), ...context} = parsed.data
+  const configuredProvider=(process.env.EDITUP_AUTOEDIT_SEQUENCE_PROVIDER ?? '').trim().toLowerCase()
+  const browserClaudeKey=browserCredential(request,'anthropic')
+  if (configuredProvider==='anthropic' || (!configuredProvider && browserClaudeKey))
+    return claudeSequenceResponse({context,signal,env:browserClaudeKey?{...process.env,ANTHROPIC_API_KEY:browserClaudeKey,EDITUP_AUTOEDIT_SEQUENCE_PROVIDER:'anthropic'}:process.env})
+  if (configuredProvider && configuredProvider!=='openai')
+    return claudeSequenceResponse({context,signal})
+  const key = requireServerKey()
   const content = [{type:'input_text', text:JSON.stringify(context)}]
   const guidance = await skillGuidance(['visual-edit-planning'])
   const result = await createResponse({key, model, signal, input:[{role:'user',content}],

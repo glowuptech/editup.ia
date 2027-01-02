@@ -1,5 +1,7 @@
 # EditUp.IA com montagem editorial
 
+**Novo incremento AI-first experimental:** [guia do motor local independente da timeline](docs/AI-FIRST-MIGRACAO.md). O fluxo anterior continua disponível.
+
 Extraia o projeto, use Node.js 22 ou superior e execute `npm ci`. Configure `OPENAI_API_KEY` no servidor, por exemplo em `.env.local`. O modelo padrão pode ser configurado por `EDITUP_OPENAI_MODEL`. Inicie com `npm run dev` e abra o endereço indicado no terminal. O renderer precisa de FFmpeg, FFprobe e Chromium. Para usar um Chromium já instalado, configure `EDITUP_CHROMIUM_PATH` com o caminho do executável.
 
 Importe os arquivos na biblioteca, abra **AutoEdit com IA**, informe o briefing e escolha o modelo multimodal com suporte à API Responses e a saídas estruturadas. A transcrição usa Whisper com tempos por palavra. O modelo de direção analisa amostras de cada trecho, escolhe a sequência e pode indicar uma imagem de cobertura sobre a voz de outro take. O limite opcional de duração é um teto em segundos. A aplicação pode devolver uma edição mais curta para preservar a fala.

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "timebase": 90000,
+  "projectId": "meu-video",
+  "revision": 1,
+  "format": {"width": 1080, "height": 1920, "fps": 30, "fit": "cover"},
+  "assets": [{"id": "take01", "path": "midia/take01.mp4"}],
+  "cuts": [
+    {"id": "abertura", "assetId": "take01", "inTick": 0, "outTick": 450000},
+    {"id": "corpo", "assetId": "take01", "inTick": 630000, "outTick": 1350000}
+  ]
+}

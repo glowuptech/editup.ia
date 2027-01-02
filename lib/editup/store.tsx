@@ -27,6 +27,7 @@ import {
   INITIAL_TRACKS,
 } from './mock-data'
 import { hasAudioTrack } from '../audio-track.mjs'
+import {DEFAULT_MODEL} from '../openai/model-config.mjs'
 import { applyOps } from '../engine/engine.mjs'
 import {isTextEffectId, normalizeTextEffectParams, TEXT_EFFECT_BY_ID} from './text-effects.mjs'
 import { saveStudio, loadStudio, listStudios, deleteStudio, type SavedStudio } from './persistence'
@@ -100,7 +101,7 @@ const INITIAL_UI: UIState = {
   safeGuides: false,
   previewZoom: 1,
   previewQuality: 'Completa',
-  aiModel: 'gpt-4.1-mini',
+  aiModel: DEFAULT_MODEL,
 }
 
 export function libraryKindToTrack(item: LibraryItem): TrackKind | null {
@@ -288,6 +289,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   const [hist, setHist] = useState<HistoryState>({ present: [], past: [], future: [] })
   const [media, setMedia] = useState<MediaAsset[]>([])
   const projectId = useRef(uid('project'))
+  const sourceRevision = useRef<SavedStudio['sourceRevision']>(undefined)
   const clipsRef = useRef<Clip[]>([])
   const mediaRef = useRef<MediaAsset[]>([])
   const tracksRef = useRef<Track[]>(INITIAL_TRACKS)
@@ -662,6 +664,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   const save = useCallback(async () => {
     setUi(u => ({ ...u, saveStatus: 'saving' }))
     const row: SavedStudio = { id: projectId.current, name: ui.projectName, date: Date.now(), aspect: ui.aspect,
+      fps:ui.fps, custom:ui.custom, sourceRevision:sourceRevision.current,
       clips: clipsRef.current, tracks: tracksRef.current, markers: markersRef.current,
       media: mediaRef.current.map(({ url, ...asset }) => asset) }
     try {
@@ -671,7 +674,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
       setUi(u => ({ ...u, saveStatus: 'unsaved' }))
       throw error
     }
-  }, [ui.projectName, ui.aspect])
+  }, [ui.projectName, ui.aspect, ui.fps, ui.custom])
   useEffect(() => {
     if (!ui.autosave || ui.saveStatus !== 'unsaved') return
     const timer = setTimeout(() => { save().catch(() => {}) }, 2500)
@@ -684,16 +687,18 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     if (!data) throw Error('Projeto não encontrado.')
     mediaRef.current.forEach(a => URL.revokeObjectURL(a.url))
     projectId.current = id
+    sourceRevision.current = data.sourceRevision
     setMedia(data.media.map(a => ({ ...a, url: URL.createObjectURL(a.file) })))
     setHist({ present: data.clips, past: [], future: [] })
     setTracks(data.tracks); setMarkers(data.markers)
-    setUi(u => ({ ...u, projectName: data.name, aspect: data.aspect as AspectId, selection: [], dialog: null, dirty: false, saveStatus: 'saved' }))
+    setUi(u => ({ ...u, projectName: data.name, aspect: data.aspect as AspectId, fps:data.fps ?? INITIAL_UI.fps, custom:data.custom ?? INITIAL_UI.custom, selection: [], dialog: null, dirty: false, saveStatus: 'saved' }))
   }, [])
   const newProject = useCallback((aspect: AspectId) => {
     mediaRef.current.forEach(a => URL.revokeObjectURL(a.url))
     projectId.current = uid('project')
+    sourceRevision.current = undefined
     setMedia([]); setHist({present: [], past: [], future: []}); setTracks(INITIAL_TRACKS); setMarkers([])
-    setUi(u => ({ ...u, projectName: 'Novo projeto', aspect, selection: [], dialog: null, dirty: true, saveStatus: 'unsaved' }))
+    setUi(u => ({ ...u, projectName: 'Novo projeto', aspect, fps:INITIAL_UI.fps, custom:INITIAL_UI.custom, selection: [], dialog: null, dirty: true, saveStatus: 'unsaved' }))
   }, [])
 
   const setAspect = useCallback((id: AspectId) => set({ aspect: id }), [set])
@@ -803,7 +808,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     setAspect,
     saveAutoEditVersion: async () => {
       await saveStudio({id:uid('version'), name:uiRef.current.projectName + ' · antes do AutoEdit',
-        date:Date.now(), aspect:uiRef.current.aspect, clips:clipsRef.current, tracks:tracksRef.current,
+        date:Date.now(), aspect:uiRef.current.aspect, fps:uiRef.current.fps, custom:uiRef.current.custom, sourceRevision:sourceRevision.current, clips:clipsRef.current, tracks:tracksRef.current,
         markers:markersRef.current, media:mediaRef.current.map(({url,...asset}) => asset)})
     },
     exportCurrent: async (signal, targetLufs, reviewVisuals, deferDownloadForFixes) => {
