@@ -90,7 +90,7 @@ export function SettingsDialog() {
         {error&&<div role="alert" className="flex items-center justify-between gap-3 rounded-md bg-destructive/10 p-2 text-xs text-destructive"><span>{error}</span>{statusError&&<button type="button" onClick={()=>{setError('');setStatusError(false);setStatus(null);setStatusAttempt(attempt=>attempt+1)}} className="shrink-0 rounded border border-destructive/30 px-2 py-1">Tentar novamente</button>}</div>}
         {message&&<p role="status" className="rounded-md bg-ai/10 p-2 text-xs text-ai">{message}</p>}
         {section==='connections'?<>
-          <p className="text-xs text-muted-foreground">OpenAI e Anthropic usam chaves configuradas no servidor. O Dropbox usa um token cadastrado neste navegador.</p>
+          <p className="text-xs text-muted-foreground">OpenAI usa uma chave do servidor. Claude aceita uma chave pessoal salva com segurança neste navegador; o Dropbox usa credenciais próprias.</p>
           <OpenAIConnection/>
           <AnthropicConnection/>
           {status&&!status.ready&&<p className="rounded-md border border-warn/40 p-2 text-xs text-warn">Configure EDITUP_BROWSER_INTEGRATIONS_KEY na Vercel para habilitar o cadastro do Dropbox.</p>}
@@ -109,7 +109,7 @@ export function SettingsDialog() {
               {status?.[id]&&<div className="flex gap-2"><button disabled={!!busy} onClick={()=>action(id,'check')} className="rounded-md border border-border px-2 py-1 text-xs">Testar conexão</button><button disabled={!!busy} onClick={()=>action(id,'reset')} className="rounded-md border border-border px-2 py-1 text-xs">Remover deste navegador</button></div>}
             </div>}
           </div>)}
-          <p className="flex items-center gap-2 text-[11px] text-muted-foreground"><ShieldCheck className="size-3"/> A chave da OpenAI nunca chega ao navegador. O token do Dropbox é protegido no servidor e vinculado a este navegador.</p>
+          <p className="flex items-center gap-2 text-[11px] text-muted-foreground"><ShieldCheck className="size-3"/> A chave da OpenAI permanece no servidor. A chave do Claude fica cifrada em cookie HttpOnly; o token do Dropbox também é vinculado a este navegador.</p>
         </>:section==='skills'?<section aria-label="Skills disponíveis" className="space-y-3">
           <div><h3 className="text-sm font-semibold text-foreground">Skills do copiloto</h3><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Ative as instruções e ferramentas que o copiloto pode consultar durante a edição.</p></div>
           {skillsLoading?<p role="status" className="text-xs text-muted-foreground">Carregando skills…</p>:skills.length===0?<div className="rounded-lg border border-dashed border-border p-5 text-center"><BookOpen className="mx-auto size-5 text-muted-foreground"/><p className="mt-2 text-xs font-medium text-foreground">Nenhuma skill encontrada</p><p className="mt-1 text-xs text-muted-foreground">As skills disponíveis aparecerão aqui.</p></div>:<div className="flex flex-col gap-2">{skills.map(skill=><article key={skill.name} className="rounded-lg border border-border bg-raised/50 p-3">
