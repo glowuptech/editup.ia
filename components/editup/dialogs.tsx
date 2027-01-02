@@ -25,6 +25,7 @@ import { ASPECTS, fmtTime } from '@/lib/editup/types'
 import { exportStudio } from '@/lib/editup/export'
 import { addStudio, type SavedStudio } from '@/lib/editup/persistence'
 import { parseTimeline, prepareTimelineProject } from '@/lib/ai-first/bridge-import.mjs'
+import {parseRenderResult, verifyRenderFile} from '@/lib/ai-first/result-preview.mjs'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { Field, Kbd, Modal, NativeSelect, Segmented, inputClass } from './ui-kit'
@@ -231,6 +232,45 @@ function TimelineImport({onImported}: {onImported: (row: SavedStudio) => void}) 
   )
 }
 
+function RenderPreview() {
+  const [result, setResult] = useState<ReturnType<typeof parseRenderResult> | null>(null)
+  const [url, setUrl] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const version = useRef(0)
+  useEffect(() => () => {version.current++}, [])
+  useEffect(() => () => {if (url) URL.revokeObjectURL(url)}, [url])
+  async function loadResult(file?: File) {
+    const current=++version.current; setResult(null); setUrl(''); setMessage(''); setBusy(false)
+    if (!file) return
+    if (file.size > 100000) {setMessage('Arquivo de resultado muito grande.');return}
+    try {const parsed=parseRenderResult(await file.text()); if(current===version.current)setResult(parsed)}
+    catch(e) {if(current===version.current)setMessage(e instanceof Error ? e.message : 'Resultado inválido.')}
+  }
+  async function loadVideo(file?: File) {
+    const current=++version.current
+    setUrl(''); setMessage('')
+    if (!file || !result) return
+    setBusy(true)
+    try {
+      await verifyRenderFile(result,file)
+      if(current===version.current) setUrl(URL.createObjectURL(file))
+    } catch(e) {if(current===version.current)setMessage(e instanceof Error?e.message:'Não foi possível validar o vídeo.')}
+    finally {if(current===version.current)setBusy(false)}
+  }
+  return <details className="mb-5 rounded-lg border border-border p-3">
+    <summary className="cursor-pointer text-[12px] font-semibold">Assistir resultado AI-first</summary>
+    <div className="mt-3 space-y-3 text-xs">
+      <p className="text-muted-foreground">Selecione o result.json e o MP4 gerados pelo motor local. O arquivo será verificado antes da reprodução.</p>
+      <label className="block">Resultado do job<input className="mt-1 block w-full" type="file" accept=".json,application/json" onChange={e=>void loadResult(e.currentTarget.files?.[0])}/></label>
+      {result && <><p>Job {result.jobId}{result.needsVisualReview ? ' · revisão visual recomendada' : ''}</p><label className="block">Vídeo renderizado<input className="mt-1 block w-full" type="file" accept="video/mp4,.mp4" disabled={busy} onChange={e=>void loadVideo(e.currentTarget.files?.[0])}/></label></>}
+      {busy && <p role="status">Verificando arquivo…</p>}
+      {message && <p role="alert" className="text-destructive">{message}</p>}
+      {url && <video controls src={url} className="max-h-80 w-full rounded bg-black"/>}
+    </div>
+  </details>
+}
+
 export function ProjectsDialog() {
   const ed = useEditor()
   const [rows, setRows] = useState<SavedStudio[]>([])
@@ -259,6 +299,7 @@ export function ProjectsDialog() {
             </button>
           ))}
         </div>
+        <RenderPreview />
         <TimelineImport onImported={row => setRows(old => [...old, row])} />
         <div className="mb-3 flex items-center justify-between"><h3 className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Salvos neste navegador</h3><a href="/legacy" className="text-[11px] text-primary underline">Abrir projetos da versão anterior</a></div>
         {error && <p role="alert" className="mb-3 text-destructive">{error}</p>}
