@@ -5,6 +5,7 @@ import {claudeSequenceResponse} from '../../../../lib/ai-first/claude-sequence.m
 import {json, openaiRoute} from '../../../../lib/openai/route.mjs'
 import {resolveSequence} from '../../../../lib/autoedit/editorial.mjs'
 import {skillGuidance} from '../../../../lib/autoedit/skill-guidance.mjs'
+import {browserCredential} from '../../../../lib/browser-integrations.mjs'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
@@ -34,8 +35,11 @@ export const POST = openaiRoute({bucket: 'autoedit-sequence', limit: 12, needsKe
   const parsed = inputSchema.safeParse(await request.json())
   if (!parsed.success) return json({error:'Inventário fora dos limites do planejamento.'},400)
   const {model = textModel(), ...context} = parsed.data
-  if ((process.env.EDITUP_AUTOEDIT_SEQUENCE_PROVIDER ?? '').trim().toLowerCase() !== '' &&
-      (process.env.EDITUP_AUTOEDIT_SEQUENCE_PROVIDER ?? '').trim().toLowerCase() !== 'openai')
+  const configuredProvider=(process.env.EDITUP_AUTOEDIT_SEQUENCE_PROVIDER ?? '').trim().toLowerCase()
+  const browserClaudeKey=browserCredential(request,'anthropic')
+  if (configuredProvider==='anthropic' || (!configuredProvider && browserClaudeKey))
+    return claudeSequenceResponse({context,signal,env:browserClaudeKey?{...process.env,ANTHROPIC_API_KEY:browserClaudeKey,EDITUP_AUTOEDIT_SEQUENCE_PROVIDER:'anthropic'}:process.env})
+  if (configuredProvider && configuredProvider!=='openai')
     return claudeSequenceResponse({context,signal})
   const key = requireServerKey()
   const content = [{type:'input_text', text:JSON.stringify(context)}]

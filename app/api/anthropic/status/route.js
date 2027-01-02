@@ -1,4 +1,5 @@
 import {guardRequest, json} from '../../../../lib/openai/route.mjs'
+import {browserCredential} from '../../../../lib/browser-integrations.mjs'
 
 export const runtime = 'nodejs'
 export const maxDuration = 20
@@ -6,10 +7,12 @@ export const maxDuration = 20
 export async function GET(request) {
   const blocked = guardRequest(request, {bucket:'anthropic-status',limit:30})
   if (blocked) return blocked
-  const key = process.env.ANTHROPIC_API_KEY?.trim()
+  const browserKey = browserCredential(request,'anthropic')
+  const key = (browserKey || process.env.ANTHROPIC_API_KEY)?.trim()
+  const browserSaved = Boolean(browserKey)
   const configured = Boolean(key && /^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key) && !key.startsWith('sk-ant-admin'))
-  if (!configured) return json({configured:false,checked:false,ready:false,message:'Configure ANTHROPIC_API_KEY no servidor.'})
-  if (!new URL(request.url).searchParams.has('probe')) return json({configured:true,checked:false,ready:false,message:'Chave configurada; teste a conexão.'})
+  if (!configured) return json({configured:false,browserSaved:false,checked:false,ready:false,message:'Cadastre sua chave Anthropic aqui ou configure ANTHROPIC_API_KEY no servidor.'})
+  if (!new URL(request.url).searchParams.has('probe')) return json({configured:true,browserSaved,checked:false,ready:false,message:'Chave configurada; teste a conexão.'})
   try {
     const response = await fetch('https://api.anthropic.com/v1/models?limit=1', {
       headers:{'x-api-key':key,'anthropic-version':'2023-06-01'},
