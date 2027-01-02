@@ -59,3 +59,12 @@ test('real end-to-end: media -> verified MP4 -> receipt -> timeline; no paid API
   assert.equal(JSON.parse(await readFile(path.join(failed,'state.json'),'utf8')).status,'failed')
   await assert.rejects(access(path.join(failed,'timeline.json')))
 })
+test('changed source after transcript fails before publishing video',async t=>{
+  const root=await mkdtemp(path.join(tmpdir(),'editup-changed-'));t.after(()=>rm(root,{recursive:true,force:true}))
+  const source=path.join(root,'source.mp4')
+  execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','testsrc2=size=160x90:rate=30:duration=2','-c:v','libx264',source])
+  await assert.rejects(runEditJob({root,manifest:manifest(),jobId:'changed',sourceHashes:{media:'0'.repeat(64)}}),/alterada após transcrição/)
+  const dir=path.join(root,'.editup-ai-first','jobs','changed')
+  assert.equal(JSON.parse(await readFile(path.join(dir,'state.json'),'utf8')).status,'failed')
+  await assert.rejects(access(path.join(dir,'result.json')))
+})
