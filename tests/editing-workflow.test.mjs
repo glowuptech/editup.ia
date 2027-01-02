@@ -199,7 +199,7 @@ test('the editing specialist reviews every timed phrase with structured output',
   useServerKey(t)
   t.mock.method(globalThis,'fetch',async (target,options)=>{
     const body=expectOpenAI(target,options,'/responses')
-    assert.equal(body.model,process.env.EDITUP_OPENAI_MODEL||'gpt-4.1-mini')
+    assert.equal(body.model,process.env.EDITUP_OPENAI_MODEL||'gpt-6-luna')
     assert.equal(body.text.format.name,'planMontage')
     assert.equal(JSON.parse(body.input).phrases.length,2)
     return responsesReply({decisions:[

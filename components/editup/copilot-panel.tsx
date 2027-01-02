@@ -110,8 +110,8 @@ const SHORTCUTS: Shortcut[] = [
 ]
 
 const ENGINES = {
-  local: { label: 'OpenAI · API', icon: Server, models: ['gpt-4.1-mini'] },
-  external: { label: 'OpenAI · API', icon: Server, models: ['gpt-4.1-mini'] },
+  local: { label: 'OpenAI · API', icon: Server, models: ['gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.1-terra'] },
+  external: { label: 'OpenAI · API', icon: Server, models: ['gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.1-terra'] },
 } as const
 type EngineId = keyof typeof ENGINES
 

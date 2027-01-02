@@ -6,3 +6,8 @@ node_modules/
 *.log
 
 *.tsbuildinfo
+
+# Local AI-first projects, audiovisual artifacts and receipts.
+.editup-ai-first/
+
+.editup-whisper-*/

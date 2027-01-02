@@ -12,7 +12,7 @@ const input = z.object({
   input: z.array(z.record(z.string(), z.unknown())).min(1).max(400),
 }).strict()
 
-const reasoning = model => /^(o\d|gpt-5)/.test(model)
+const reasoning = model => model !== 'gpt-6-luna' && /^(o\d|gpt-5|gpt-6)/.test(model)
 
 export const POST = openaiRoute({bucket: 'agent-step', limit: 60}, async ({request, key, signal}) => {
   const parsed = input.safeParse(await request.json().catch(() => null))

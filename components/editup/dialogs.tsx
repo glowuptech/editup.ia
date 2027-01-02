@@ -23,7 +23,8 @@ import {
 import { useEditor } from '@/lib/editup/store'
 import { ASPECTS, fmtTime } from '@/lib/editup/types'
 import { exportStudio } from '@/lib/editup/export'
-import type { SavedStudio } from '@/lib/editup/persistence'
+import { addStudio, type SavedStudio } from '@/lib/editup/persistence'
+import { parseTimeline, prepareTimelineProject } from '@/lib/ai-first/bridge-import.mjs'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { Field, Kbd, Modal, NativeSelect, Segmented, inputClass } from './ui-kit'
@@ -67,7 +68,7 @@ export function ExportDialog() {
   const start = async () => {
     setExportError(''); setPhase('rendering')
     try {
-      if (format !== 'mp4-h264' || scale !== '100' || fps !== '30' || range !== 'all') throw Error('O render atual exporta o projeto inteiro em MP4 H.264, resolução original e 30 fps.')
+      if (format !== 'mp4-h264' || scale !== '100' || Number(fps) !== ed.fps || range !== 'all') throw Error('O render atual exporta o projeto inteiro em MP4 H.264, resolução e FPS originais.')
       await exportStudio({ aspect: ed.aspect, fps: ed.fps, width: ed.dims.w, height: ed.dims.h, clips: ed.clips, tracks: ed.tracks, media: ed.media, name: ed.projectName })
       setPhase('done')
     } catch (error) {
@@ -128,7 +129,7 @@ export function ExportDialog() {
             <NativeSelect value={scale} onChange={setScale} options={[{ value: '100', label: `Original (${ed.dims.w}×${ed.dims.h})` }]} />
           </Field>
           <Field label="Taxa de quadros">
-            <NativeSelect value={fps} onChange={setFps} options={[{value:'30',label:'30 fps'}]} />
+            <NativeSelect value={fps} onChange={setFps} options={[{value:String(ed.fps),label:`${ed.fps} fps`}]} />
           </Field>
           <p className="text-[11px] text-muted-foreground sm:col-span-2">O MP4 H.264 compõe vídeo, áudio, legendas e motion da timeline. O preview e a exportação exigem codecs compatíveis com o navegador; HEVC/H.265 deve ser convertido para H.264 antes da edição.</p>
         </div>
@@ -151,6 +152,85 @@ export function ExportDialog() {
 
 /* ---------------- Projetos ---------------- */
 
+function TimelineImport({onImported}: {onImported: (row: SavedStudio) => void}) {
+  const [timeline, setTimeline] = useState<ReturnType<typeof parseTimeline> | null>(null)
+  const [selected, setSelected] = useState(new Map<string, File>())
+  const [busy, setBusy] = useState(false)
+  const [committing, setCommitting] = useState(false)
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState('')
+  const abort = useRef<AbortController | null>(null)
+  const generation = useRef(0)
+  useEffect(() => () => abort.current?.abort(), [])
+
+  const readTimeline = async (file?: File) => {
+    const current = ++generation.current
+    setTimeline(null); setSelected(new Map()); setError(''); setStatus('')
+    if (!file) return
+    if (file.size > 2_000_000) { setError('O arquivo timeline.json excede o limite de 2 MB.'); return }
+    try { const parsed = parseTimeline(await file.text()); if (current === generation.current) setTimeline(parsed) }
+    catch (error) { if (current === generation.current) setError(error instanceof Error ? error.message : 'Timeline inválida.') }
+  }
+  const create = async () => {
+    if (!timeline || busy || abort.current || selected.size !== timeline.assets.length) return
+    const controller = new AbortController()
+    abort.current = controller
+    setBusy(true); setError(''); setStatus('Verificando os arquivos originais…')
+    try {
+      const data = await prepareTimelineProject(timeline, selected, {
+        signal:controller.signal,
+        onProgress:({assetId,phase}: {assetId:string;phase:string}) => setStatus(`${assetId}: ${phase === 'hash' ? 'verificando SHA-256' : 'lendo metadados'}…`),
+      })
+      controller.signal.throwIfAborted()
+      const row = { ...data, id:`bridge_${crypto.randomUUID()}`, date:Date.now() } as SavedStudio
+      setCommitting(true); setStatus('Salvando um novo projeto local…')
+      await addStudio(row)
+      if (!controller.signal.aborted) {
+        onImported(row)
+        setStatus('Projeto separado salvo. Seu projeto atual está intacto. Abra-o na lista abaixo para revisar.')
+        setTimeline(null); setSelected(new Map())
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Não foi possível importar a timeline.')
+      else setStatus('Importação cancelada.')
+    } finally { if (abort.current === controller) abort.current = null; setBusy(false); setCommitting(false) }
+  }
+  return (
+    <details className="mb-5 rounded-lg border border-border p-3">
+      <summary className="cursor-pointer text-[12px] font-semibold">Importar timeline AI-first</summary>
+      <div className="mt-3 space-y-2">
+        <p className="text-[11px] text-muted-foreground">Carregue o timeline.json do job e revincule os vídeos originais. Um projeto novo será salvo neste navegador, sem alterar o atual.</p>
+        <label className="block space-y-1 text-[11px]">
+          <span>Arquivo timeline.json</span>
+          <input aria-label="Arquivo timeline.json" type="file" accept=".json,application/json" disabled={busy} onChange={e => void readTimeline(e.currentTarget.files?.[0])} className="block w-full text-[11px]" />
+        </label>
+        {timeline && <>
+          <p className="text-[11px] text-muted-foreground">{timeline.projectId} · revisão {timeline.revision} · {timeline.format.width}×{timeline.format.height} · {timeline.format.fps} fps</p>
+          <div className="max-h-48 space-y-2 overflow-y-auto">
+            {timeline.assets.map((asset: {id:string;path:string}) => (
+              <label key={asset.id} className="block space-y-1 text-[11px]">
+                <span className="block break-all"><strong>{asset.id}</strong> — {asset.path.split('/').at(-1)}</span>
+                <input aria-label={`Vídeo original para ${asset.id}`} type="file" accept=".mp4,.mov,.m4v,.webm,.mkv" disabled={busy} onChange={e => {
+                  const file = e.currentTarget.files?.[0]
+                  setSelected(old => { const next = new Map(old); file ? next.set(asset.id,file) : next.delete(asset.id); return next })
+                  setError('')
+                }} className="block w-full text-[11px]" />
+              </label>
+            ))}
+          </div>
+          <p className="text-[10px] text-muted-foreground">A importação verifica o hash dos originais. O preview exige codecs compatíveis com o navegador; exportações manuais continuam sujeitas aos limites do renderer web.</p>
+          <div className="flex gap-2">
+            <button type="button" disabled={busy || selected.size !== timeline.assets.length} onClick={() => void create()} className="rounded-md bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">Criar projeto de revisão</button>
+            {busy && !committing && <button type="button" onClick={() => abort.current?.abort()} className="rounded-md border border-border px-2 text-[11px]">Cancelar</button>}
+          </div>
+        </>}
+        {status && <p aria-live="polite" className="text-[11px] text-muted-foreground">{status}</p>}
+        {error && <p role="alert" className="break-words text-[11px] text-destructive">{error}</p>}
+      </div>
+    </details>
+  )
+}
+
 export function ProjectsDialog() {
   const ed = useEditor()
   const [rows, setRows] = useState<SavedStudio[]>([])
@@ -166,6 +246,7 @@ export function ProjectsDialog() {
               key={a.id}
               type="button"
               onClick={() => {
+                if (ed.dirty && !window.confirm('Há alterações não salvas. Criar outro projeto e descartar as alterações atuais?')) return
                 ed.newProject(a.id)
               }}
               className="group flex w-28 flex-col items-center gap-2 rounded-lg border border-border bg-background/40 px-3 py-3 transition-colors hover:border-primary/60 hover:bg-raised"
@@ -178,14 +259,16 @@ export function ProjectsDialog() {
             </button>
           ))}
         </div>
+        <TimelineImport onImported={row => setRows(old => [...old, row])} />
         <div className="mb-3 flex items-center justify-between"><h3 className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Salvos neste navegador</h3><a href="/legacy" className="text-[11px] text-primary underline">Abrir projetos da versão anterior</a></div>
         {error && <p role="alert" className="mb-3 text-destructive">{error}</p>}
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {rows.sort((a,b) => b.date-a.date).map((p) => (
+          {[...rows].sort((a,b) => b.date-a.date).map((p) => (
             <li key={p.id}>
               <button
                 type="button"
                 onClick={() => {
+                  if (ed.dirty && !window.confirm('Há alterações não salvas. Abrir outro projeto e descartar as alterações atuais?')) return
                   ed.openProject(p.id).catch(() => setError('Não foi possível abrir o projeto.'))
                 }}
                 className="group w-full overflow-hidden rounded-lg border border-border bg-background/40 text-left transition-colors hover:border-primary/60"

@@ -1,0 +1,9 @@
+{
+  "projectId": "meu-video",
+  "revision": 1,
+  "format": {"width": 1080, "height": 1920, "fps": 30, "fit": "cover"},
+  "assets": [{"id": "take01", "path": "midia/take01.mp4"}],
+  "brief": "Monte um vídeo curto com início claro, explicação objetiva e conclusão. Preserve o sentido e elimine repetições.",
+  "maxDurationTicks": 5400000,
+  "language": "pt"
+}
