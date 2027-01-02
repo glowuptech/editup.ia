@@ -13,6 +13,7 @@ import {PropColor, PropSelect, PropSlider} from './inspector-controls'
 import {TextEffectPreview} from './text-effect-preview'
 import { useOpenAIStatus } from '@/lib/openai/use-openai-status'
 import { exportOutcomeStatus } from '@/lib/autoedit/export-status.mjs'
+import { AIFirstLocal } from './ai-first-local'
 
 type StageState = 'pending' | 'running' | 'done' | 'error' | 'skipped'
 type Phase = 'config' | 'running' | 'review' | 'done' | 'error'
@@ -80,6 +81,7 @@ export function AutoEditDialog() {
   )
   const totalSeconds = sources.reduce((sum, m) => sum + m.duration, 0)
   const [phase, setPhase] = useState<Phase>('config')
+  const [engineMode, setEngineMode] = useState<'existing'|'local'>('existing')
   const [style, setStyle] = useState('dinamico')
   const [features, setFeatures] = useState<Record<string, boolean>>(() => defaultFeatures())
   const [textEffectMode, setTextEffectMode] = useState<'automatic' | 'selected'>('automatic')
@@ -286,7 +288,9 @@ export function AutoEditDialog() {
       onClose={close}
       className="max-w-xl"
       footer={
-        phase === 'config' ? (
+        phase === 'config' && engineMode === 'local' ? (
+          <button type="button" onClick={close} className="ml-auto h-8 rounded-md px-3 text-[12px] hover:bg-accent">Fechar</button>
+        ) : phase === 'config' ? (
           <>
             <span className="mr-auto text-[11px] text-muted-foreground">
               {sources.length ? `${sources.length} arquivo(s) · ${fmt(totalSeconds)}` : 'Nenhuma mídia na biblioteca'}
@@ -333,7 +337,12 @@ export function AutoEditDialog() {
       }
     >
       <div className="flex flex-col gap-4 p-4">
-        {phase === 'config' && (
+        {phase === 'config' && <div className="flex gap-2" role="group" aria-label="Modo de edição">
+          <button type="button" aria-pressed={engineMode==='existing'} onClick={()=>setEngineMode('existing')} className={cn('rounded-md border border-border px-3 py-1.5 text-xs',engineMode==='existing'&&'bg-accent')}>AutoEdit atual</button>
+          <button type="button" aria-pressed={engineMode==='local'} onClick={()=>setEngineMode('local')} className={cn('rounded-md border border-border px-3 py-1.5 text-xs',engineMode==='local'&&'bg-accent')}>AI-first local</button>
+        </div>}
+        {phase === 'config' && engineMode === 'local' && <AIFirstLocal format={{fps:ed.fps,width:ed.dims.w,height:ed.dims.h}} />}
+        {phase === 'config' && engineMode === 'existing' && (
           <>
             <p className="text-xs text-muted-foreground">A IA analisa os takes e define a direção e a duração da montagem. Modelo compartilhado com o Inbox: <span className="font-medium text-foreground">{ed.aiModel}</span>.</p>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoExport} onChange={e => setAutoExport(e.target.checked)} />Exportar MP4 após a revisão</label>

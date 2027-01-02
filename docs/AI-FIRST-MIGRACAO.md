@@ -107,3 +107,21 @@ node lib/ai-first/cli.mjs run "G:\Projetos\EditUp-Teste" examples/ai-first/prepa
 ```
 
 Este comando ainda não está conectado ao botão AutoEdit nem ao chat. Inferência real Whisper/API e execução no Windows continuam pendentes de validação.
+
+## AutoEdit AI-first local no editor
+
+Inicie o editor Next.js local em http://localhost:3000. Em outro terminal, na pasta do projeto, execute o worker apontando para uma pasta absoluta com suas mídias:
+
+```powershell
+node lib/ai-first/worker/cli.mjs --root "G:\Projetos\EditUp-Teste" --origin http://localhost:3000 --allow-paid
+```
+
+O terminal apresenta um token temporário. Em AutoEdit com IA → AI-first local, cole esse token, informe os caminhos dos vídeos relativos ao workspace (um por linha), briefing, duração e idioma. Autorize explicitamente o envio do briefing e transcrições ao provedor. O Whisper local e a chave da API precisam estar configurados previamente no ambiente do worker. O worker usa localhost:4317; o endereço do editor deve coincidir exatamente com --origin. Não há acesso remoto nem suporte a origem Vercel.
+
+Também é possível usar um manifesto existente sem chamadas pagas, iniciando o worker sem --allow-paid. O vídeo é gerado independentemente da timeline e pode ser verificado, assistido e baixado no AutoEdit. Baixe a timeline e importe-a em Projetos caso deseje revisão manual; selecione os originais para revinculação. Fechar o AutoEdit apenas interrompe o acompanhamento; cancele explicitamente para pedir interrupção. O worker deve permanecer aberto para consultar o job; reiniciá-lo perde o registro em memória, embora os arquivos do job permaneçam no disco.
+
+Limites: um job por vez; 600 segundos de saída; até 32 arquivos/cortes; a interface limita o vídeo baixado a 512 MiB. O modo atual monta trechos de fala, sem legendas animadas, motion ou revisão semântica integrada. A instalação no Windows, o uso em navegador real e o pipeline Whisper/API pago precisam ser validados no ambiente do usuário.
+
+### Claude no AutoEdit atual
+
+Para que somente a seleção editorial de takes use Claude, configure no servidor ANTHROPIC_API_KEY e EDITUP_AUTOEDIT_SEQUENCE_PROVIDER=anthropic. Isso envia briefing, transcrições e descrições de quadros à Anthropic, sem enviar arquivos de vídeo; até 120 takes. Outras etapas do AutoEdit atual continuam exigindo OpenAI. O controle de mesma origem e o rate limit existentes não autenticam usuários: habilite esse provedor apenas em instalação local ou privada autenticada. A conexão com uma conta real e a disponibilidade do modelo precisam ser testadas; não há fallback automático.
